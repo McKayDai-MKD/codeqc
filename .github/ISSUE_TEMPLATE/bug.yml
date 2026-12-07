@@ -1,0 +1,115 @@
+name: 报告一个缺陷
+description: 跑不起来、结果不对、或者和你预期不符
+title: "[bug] "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## 报缺陷前请先做两件事
+
+        1. **跑一遍测试**：`bash runall.sh`
+           如果有测试红了，先贴那段输出 —— 它往往直接指向问题。
+
+        2. **看一下已知限制**：
+           [CAPABILITY-GAPS.md](../../blob/main/docs/CAPABILITY-GAPS.md)
+
+           「清晰度判定没做」「GigE 未实现」「只在 x86 跑过」这些都在里面，
+           不是缺陷，是还没做。
+
+        > 如果你的问题是「识别不准」，那大概率不是代码 bug，
+        > 而是参数没调对。这种情况用**「提交样图」**模板，比报 bug 有用得多。
+
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      placeholder: |
+        跑 `codeqc run pipelines/example-metal.yaml`，
+        判定一直是 NG，但图上的字我肉眼看是清楚的。
+    validations:
+      required: true
+
+  - type: textarea
+    id: expect
+    attributes:
+      label: 你预期是什么
+      placeholder: 应该判 OK，因为它符合 sn=DEMO-SN-\d{8}-[A-Z0-9]{3} 这个格式。
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      description: 能让人照着复现的最小步骤。写清命令，不要写"我点了几下"。
+      placeholder: |
+        1. git clone ... && pip install -e ".[full]"
+        2. codeqc run pipelines/example-metal.yaml
+        3. 看到 judge 节点返回 ok=false
+    validations:
+      required: true
+
+  - type: textarea
+    id: env
+    attributes:
+      label: 环境
+      description: |
+        直接贴下面这条命令的输出，比手填准确：
+
+        ```bash
+        python -c "import sys,cv2,numpy;print(sys.version);print('cv2',cv2.__version__);print('numpy',numpy.__version__)" && \
+        python -c "import paddle;print('paddle',paddle.__version__)" 2>/dev/null; \
+        uname -a
+        ```
+      placeholder: |
+        Python 3.10.12
+        cv2 4.8.0
+        numpy 1.24.3
+        paddle 2.6.2
+        Linux 5.15.0 x86_64
+    validations:
+      required: true
+
+  - type: dropdown
+    id: stage
+    attributes:
+      label: 问题出在哪一段
+      description: 拿不准就选「不确定」。用 `codeqc run` 的输出能看出哪个节点红了。
+      options:
+        - 不确定
+        - 安装 / 启动
+        - camera（取图）
+        - preprocess（预处理）
+        - ocr（识别）
+        - code_reader（条码）
+        - ocv（判定）
+        - io_comm（PLC 输出）
+        - record（入库）
+        - engine / worker（编排、常驻运行）
+        - 界面（web）
+        - 运维层（升级、遥测）
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: 日志或错误输出
+      description: |
+        完整贴，不要只贴一行。产线的错误几乎都在上下文里。
+
+        如果内容太长，贴关键部分 + 说明"中间省略了 XXX"。
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 我已经跑过 `bash runall.sh`，并且知道哪些测试是绿的
+          required: false
+        - label: 我看过 docs/CAPABILITY-GAPS.md，确认这不是"还没做"
+          required: true

@@ -1,0 +1,439 @@
+"""记录子系统：结果入库 + 统计查询。
+
+★ 为什么分两个表（不是一张表全存）：
+  按 68 件/分钟算，三班倒一天约 10 万条，一年 2000-3000 万条。
+  每条再存 200 字节识别文本 ≈ 一年 5 GB。工控机 eMMC 只有 32-64 GB，
+  还要留给模型、日志、系统。**全存明细必然爆盘。**
+
+  所以分层：
+    judge_log    明细，留 7 天（滚动删）。给"刚才这件为什么判 NG"用。
+    stat_hourly  按小时聚合，留 2 年（一年才 8760 行）。给趋势用。
+  明细删了，趋势还在 —— 这是分层保留的核心价值。
+
+★ 三个工程决定：
+
+  1. **攒批写入**：每 20 条或 1 秒落盘一次。
+     逐条 commit 在 SD 卡/eMMC 上会严重磨损，而且慢（每件 +5~15ms）。
+     代价：断电最多丢 1 秒数据（约 1 件）。这个交换值得。
+
+  2. **写失败不阻断检测**：磁盘满、库损坏时只记日志。
+     和 io_comm 的 fail_open 同理 —— 产线不能因为记账失败就停。
+
+  3. **不存完整图像**：几十 GB，而且可能拍到工人脸/工牌，涉隐私。
+     需要看图时用「保留最近 N 帧」（另做，不在本模块）。
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import threading
+import time
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+from .base import BaseCapability, CapabilityError, Param
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS judge_log (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts          REAL    NOT NULL,          -- unix 时间戳（便于范围查）
+    ts_text     TEXT    NOT NULL,          -- 人类可读，导出用
+    shift       TEXT    NOT NULL DEFAULT '',  -- 班次
+    recipe      TEXT    NOT NULL DEFAULT '',  -- 配方名
+    ok          INTEGER NOT NULL,          -- 1=合格 0=不合格
+    reason      TEXT    NOT NULL DEFAULT '',
+    ng_fields   TEXT    NOT NULL DEFAULT '',  -- 逗号分隔
+    elapsed_ms  INTEGER NOT NULL DEFAULT 0,
+    text_hash   TEXT    NOT NULL DEFAULT '',  -- 识别文本的短哈希，查重复
+    text_head   TEXT    NOT NULL DEFAULT ''   -- 前 60 字
+);
+CREATE INDEX IF NOT EXISTS idx_log_ts     ON judge_log(ts);
+CREATE INDEX IF NOT EXISTS idx_log_ok     ON judge_log(ok, ts);
+CREATE INDEX IF NOT EXISTS idx_log_recipe ON judge_log(recipe, ts);
+
+CREATE TABLE IF NOT EXISTS stat_hourly (
+    hour        TEXT NOT NULL,             -- 2026-12-07T09
+    shift       TEXT NOT NULL DEFAULT '',
+    recipe      TEXT NOT NULL DEFAULT '',
+    total       INTEGER NOT NULL DEFAULT 0,
+    ok          INTEGER NOT NULL DEFAULT 0,
+    ng          INTEGER NOT NULL DEFAULT 0,
+    ng_reasons  TEXT NOT NULL DEFAULT '{}', -- JSON: {"date": 3, "batch": 1}
+    sum_ms      INTEGER NOT NULL DEFAULT 0,
+    max_ms      INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (hour, shift, recipe)
+);
+
+CREATE TABLE IF NOT EXISTS meta (
+    k TEXT PRIMARY KEY,
+    v TEXT NOT NULL
+);
+"""
+
+
+def _shift_of(ts: float) -> str:
+    """按小时推断班次。
+
+    ★ 班次定义因厂而异，这里是通用默认，实际部署应可配。
+      早班 08-16，中班 16-00，夜班 00-08。
+    """
+    h = time.localtime(ts).tm_hour
+    if 8 <= h < 16:
+        return "早班"
+    if 16 <= h < 24:
+        return "中班"
+    return "夜班"
+
+
+def _hour_key(ts: float) -> str:
+    return time.strftime("%Y-%m-%dT%H", time.localtime(ts))
+
+
+class Record(BaseCapability):
+    name = "record"
+    version = "0.1.0"
+
+    def __init__(self):
+        super().__init__()
+        self._db: sqlite3.Connection | None = None
+        self._buf: list[tuple] = []
+        self._buf_hourly: dict[tuple, dict] = {}
+        self._lock = threading.RLock()
+        self._last_flush = 0.0
+        self._fail_count = 0
+        self._last_error = ""
+        self._written = 0
+
+    def schema(self) -> list[Param]:
+        return [
+            Param("db_path", "string", "records.db",
+                  label="数据库文件",
+                  help="结果存在哪。相对路径会放到 logs/ 下",
+                  group="存储"),
+            Param("retain_days", "number", 7, 1, 3650, 1, "天",
+                  label="明细保留天数",
+                  help="超过这个天数的明细会被删除。**聚合统计不受影响**，"
+                       "趋势数据按 retain_years 保留",
+                  group="存储"),
+            Param("retain_years", "number", 2, 1, 20, 1, "年",
+                  label="聚合保留年数",
+                  help="按小时聚合的数据保留多久。一年只有 8760 行，可以留久些",
+                  group="存储"),
+            Param("batch_size", "number", 20, 1, 500, 1, "条",
+                  label="攒批条数",
+                  help="攒够多少条写一次盘。太小费磁盘，太大断电丢得多",
+                  group="写入"),
+            Param("flush_ms", "number", 1000, 100, 60000, 100, "ms",
+                  label="落盘间隔",
+                  help="最多等多久强制落盘一次。断电最多丢这段时间的数据",
+                  group="写入"),
+            Param("recipe", "string", "",
+                  label="当前配方名",
+                  help="记录到每条结果上，便于按配方统计。留空则从流程名取",
+                  group="分类"),
+            Param("shift_auto", "bool", True,
+                  label="自动判班次",
+                  help="按时间自动判断早/中/夜班（08-16/16-00/00-08）。"
+                       "如果客户班次不同，先关掉并人工填",
+                  group="分类"),
+        ]
+
+    # ── 生命周期 ────────────────────────────────────
+    def setup(self, params: dict, ctx: dict | None = None) -> None:
+        errs = self.validate(params)
+        if errs:
+            raise CapabilityError("参数不合法：" + "；".join(errs), "E_BAD_PARAM")
+        p = {**{k.key: k.default for k in self.schema()}, **params}
+        self._params = p
+
+        path = p["db_path"]
+        if not os.path.isabs(path):
+            from ..config import PATHS
+            path = str(PATHS.logs / path)
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+
+        try:
+            self._db = sqlite3.connect(path, check_same_thread=False,
+                                       timeout=5.0)
+            # WAL 模式：读写不互斥，查询时不影响写入
+            self._db.execute("PRAGMA journal_mode=WAL")
+            # NORMAL：比 FULL 快很多，断电可能丢最后几条（我们已经接受这个）
+            self._db.execute("PRAGMA synchronous=NORMAL")
+            self._db.executescript(SCHEMA)
+            self._db.commit()
+        except Exception as e:
+            raise CapabilityError(f"无法打开数据库 {path}：{e}", "E_DB_OPEN")
+
+        self._path = path
+        self._last_flush = time.time()
+        self._ready = True
+
+    # ── 写入 ────────────────────────────────────────
+    def run(self, inputs: dict, params: dict, ctx: dict | None = None) -> dict:
+        """把判定结果写进库。
+
+        输入可以是 ocv 的输出（含 ok/reason/ng_fields/text），
+        也可以是任意含 ok 的 dict。
+
+        ★ 绝不因为输入缺字段就报错 —— 记录模块的职责是"能记就记"，
+          不能成为流程里的故障点。
+        """
+        if self._db is None:
+            raise CapabilityError("数据库未初始化", "E_DB_NOT_READY")
+
+        p = {**{k.key: k.default for k in self.schema()},
+             **self._params, **params}
+        now = time.time()
+        ok = bool(inputs.get("ok", False))
+        reason = str(inputs.get("reason") or "")
+        ng_fields = inputs.get("ng_fields") or []
+        if isinstance(ng_fields, str):
+            ng_fields = [x for x in ng_fields.split(",") if x]
+        text = str(inputs.get("text") or "")[:60]
+        elapsed = int(inputs.get("elapsed_ms") or inputs.get("total_ms") or 0)
+
+        recipe = str(inputs.get("recipe") or p.get("recipe") or "")
+        shift = _shift_of(now) if p.get("shift_auto", True) else str(
+            inputs.get("shift") or "")
+
+        import hashlib
+        th = hashlib.md5(text.encode("utf-8")).hexdigest()[:12] if text else ""
+
+        row = (now, time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)),
+               shift, recipe, 1 if ok else 0, reason[:200],
+               ",".join(str(x) for x in ng_fields)[:200], elapsed, th, text)
+
+        with self._lock:
+            self._buf.append(row)
+            # 更新内存聚合
+            hk = (_hour_key(now), shift, recipe)
+            agg = self._buf_hourly.setdefault(hk, {
+                "total": 0, "ok": 0, "ng": 0, "reasons": defaultdict(int),
+                "sum_ms": 0, "max_ms": 0,
+            })
+            agg["total"] += 1
+            if ok:
+                agg["ok"] += 1
+            else:
+                agg["ng"] += 1
+                for f in ng_fields:
+                    agg["reasons"][str(f)] += 1
+                # 没给分项但有原因时，按原因首段归类
+                if not ng_fields and reason:
+                    head = reason.split(":")[0].strip()[:20]
+                    agg["reasons"][head or "其他"] += 1
+            agg["sum_ms"] += elapsed
+            agg["max_ms"] = max(agg["max_ms"], elapsed)
+
+            should = (len(self._buf) >= int(p["batch_size"]) or
+                      (now - self._last_flush) * 1000 >= int(p["flush_ms"]))
+            if should:
+                self._flush_locked()
+
+        return {"recorded": True, "buffered": len(self._buf),
+                "written": self._written,
+                "db": self._path}
+
+    def flush(self) -> dict:
+        """强制落盘。停止服务、断电前调。"""
+        with self._lock:
+            self._flush_locked()
+            return {"written": self._written,
+                    "failed": self._fail_count,
+                    "last_error": self._last_error}
+
+    def _flush_locked(self) -> None:
+        if not self._buf and not self._buf_hourly:
+            return
+        try:
+            self._db.executemany(
+                "INSERT INTO judge_log (ts,ts_text,shift,recipe,ok,reason,"
+                "ng_fields,elapsed_ms,text_hash,text_head) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)", self._buf)
+            for (hour, shift, recipe), a in self._buf_hourly.items():
+                # ★ 这里踩过一个坑，必须用「读-改-写」而不是 SQL 里直接拼 JSON：
+                #   ng_reasons 是 JSON 文本，SQLite 的 UPSERT 无法对 JSON 内部键累加。
+                #   第一版写成 ng_reasons=excluded.ng_reasons，
+                #   结果**后一次 flush 把前一次的覆盖掉** ——
+                #   实测 10 件 NG 只记到 5 件（batch_size=5，flushed 两次）。
+                #   这种错很难发现：总数对，只有原因分布少。
+                old = self._db.execute(
+                    "SELECT ng_reasons FROM stat_hourly "
+                    "WHERE hour=? AND shift=? AND recipe=?",
+                    (hour, shift, recipe)).fetchone()
+                merged: dict = {}
+                if old and old[0]:
+                    try:
+                        merged = json.loads(old[0])
+                    except Exception:
+                        merged = {}
+                for k, v in a["reasons"].items():
+                    merged[k] = merged.get(k, 0) + int(v)
+
+                self._db.execute(
+                    "INSERT INTO stat_hourly (hour,shift,recipe,total,ok,ng,"
+                    "ng_reasons,sum_ms,max_ms) VALUES (?,?,?,?,?,?,?,?,?) "
+                    "ON CONFLICT(hour,shift,recipe) DO UPDATE SET "
+                    "total=total+excluded.total, ok=ok+excluded.ok, "
+                    "ng=ng+excluded.ng, sum_ms=sum_ms+excluded.sum_ms, "
+                    "max_ms=MAX(max_ms, excluded.max_ms), "
+                    "ng_reasons=excluded.ng_reasons",
+                    (hour, shift, recipe, a["total"], a["ok"], a["ng"],
+                     json.dumps(merged, ensure_ascii=False),
+                     a["sum_ms"], a["max_ms"]))
+            self._db.commit()
+            self._written += len(self._buf)
+            self._buf.clear()
+            self._buf_hourly.clear()
+            self._last_flush = time.time()
+        except Exception as e:
+            # ★ 写失败不能抛给上层 —— 产线不能因为记账失败就停
+            self._fail_count += 1
+            self._last_error = f"{type(e).__name__}: {e}"
+            self._buf.clear()
+            self._buf_hourly.clear()
+
+    # ── 查询 ────────────────────────────────────────
+    def summary(self, since_ts: float | None = None,
+                recipe: str = "") -> dict:
+        """当前统计。优先读聚合表（快），不够再读明细。"""
+        self.flush()
+        since = since_ts or (time.time() - 8 * 3600)
+        try:
+            sql = ("SELECT SUM(total),SUM(ok),SUM(ng),SUM(sum_ms),MAX(max_ms) "
+                   "FROM stat_hourly WHERE hour >= ?")
+            args: list[Any] = [_hour_key(since)]
+            if recipe:
+                sql += " AND recipe=?"
+                args.append(recipe)
+            r = self._db.execute(sql, args).fetchone()
+            total, ok, ng, sum_ms, max_ms = r or (0, 0, 0, 0, 0)
+            total = total or 0
+            ok = ok or 0
+            ng = ng or 0
+            return {
+                "total": total, "ok": ok, "ng": ng,
+                "ng_rate": round(ng / total, 4) if total else 0.0,
+                "avg_ms": round((sum_ms or 0) / total, 1) if total else 0.0,
+                "max_ms": max_ms or 0,
+                "ng_reasons": self._reasons_since(since, recipe),
+            }
+        except Exception as e:
+            return {"error": str(e), "total": 0, "ok": 0, "ng": 0}
+
+    def _reasons_since(self, since: float, recipe: str = "") -> dict:
+        """按原因统计 NG。从聚合表的 JSON 里累加。"""
+        out: dict[str, int] = defaultdict(int)
+        try:
+            sql = "SELECT ng_reasons FROM stat_hourly WHERE hour >= ?"
+            args: list[Any] = [_hour_key(since)]
+            if recipe:
+                sql += " AND recipe=?"
+                args.append(recipe)
+            for (js,) in self._db.execute(sql, args):
+                try:
+                    for k, v in json.loads(js or "{}").items():
+                        out[k] += int(v)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        return dict(sorted(out.items(), key=lambda x: -x[1]))
+
+    def recent(self, limit: int = 100, only_ng: bool = False) -> list[dict]:
+        """最近明细。给"刚才那件为什么 NG"看。"""
+        self.flush()
+        sql = ("SELECT ts_text,shift,recipe,ok,reason,ng_fields,elapsed_ms,"
+               "text_head FROM judge_log")
+        args: list[Any] = []
+        if only_ng:
+            sql += " WHERE ok=0"
+        sql += " ORDER BY id DESC LIMIT ?"
+        args.append(int(limit))
+        try:
+            rows = self._db.execute(sql, args).fetchall()
+        except Exception:
+            return []
+        return [{
+            "ts": r[0], "shift": r[1], "recipe": r[2],
+            "ok": bool(r[3]), "reason": r[4],
+            "ng_fields": [x for x in (r[5] or "").split(",") if x],
+            "ms": r[6], "text": r[7],
+        } for r in rows]
+
+    def hourly(self, hours: int = 24) -> list[dict]:
+        """按小时趋势。给班组长看走势。"""
+        self.flush()
+        try:
+            rows = self._db.execute(
+                "SELECT hour,SUM(total),SUM(ok),SUM(ng),SUM(sum_ms) "
+                "FROM stat_hourly GROUP BY hour ORDER BY hour DESC LIMIT ?",
+                (int(hours),)).fetchall()
+        except Exception:
+            return []
+        out = []
+        for h, t, o, n, s in reversed(rows):
+            out.append({
+                "hour": h, "total": t or 0, "ok": o or 0, "ng": n or 0,
+                "ng_rate": round((n or 0) / t, 4) if t else 0.0,
+                "avg_ms": round((s or 0) / t, 1) if t else 0.0,
+            })
+        return out
+
+    def purge(self) -> dict:
+        """删过期明细。保留聚合。启动时和每天调一次。"""
+        p = self._params
+        now = time.time()
+        cut_log = now - int(p.get("retain_days", 7)) * 86400
+        cut_stat = now - int(p.get("retain_years", 2)) * 365 * 86400
+        removed_log = removed_stat = 0
+        try:
+            cur = self._db.execute("DELETE FROM judge_log WHERE ts < ?", (cut_log,))
+            removed_log = cur.rowcount or 0
+            cur2 = self._db.execute(
+                "DELETE FROM stat_hourly WHERE hour < ?",
+                (_hour_key(cut_stat),))
+            removed_stat = cur2.rowcount or 0
+            self._db.commit()
+        except Exception as e:
+            self._last_error = str(e)
+        return {"removed_detail": removed_log, "removed_hourly": removed_stat}
+
+    def stats(self) -> dict:
+        return {"written": self._written, "buffered": len(self._buf),
+                "failed": self._fail_count, "last_error": self._last_error,
+                "db": getattr(self, "_path", "")}
+
+    def teardown(self) -> None:
+        try:
+            self.flush()
+        except Exception:
+            pass
+        if self._db:
+            try:
+                self._db.close()
+            except Exception:
+                pass
+        self._db = None
+        self._ready = False
+
+
+def export_csv(rec: Record, path: str, since_ts: float | None = None) -> dict:
+    """导出 CSV 给品质部。明细表，不是聚合。"""
+    rec.flush()
+    since = since_ts or (time.time() - 30 * 86400)
+    rows = rec._db.execute(
+        "SELECT ts_text,shift,recipe,ok,reason,ng_fields,elapsed_ms,text_head "
+        "FROM judge_log WHERE ts >= ? ORDER BY id", (since,)).fetchall()
+    import csv
+    with open(path, "w", encoding="utf-8-sig", newline="") as f:
+        wr = csv.writer(f)
+        wr.writerow(["时间", "班次", "配方", "判定", "原因",
+                     "不合格字段", "耗时ms", "识别文本"])
+        for r in rows:
+            wr.writerow([r[0], r[1], r[2], "OK" if r[3] else "NG",
+                         r[4], r[5], r[6], r[7]])
+    return {"rows": len(rows), "path": path}

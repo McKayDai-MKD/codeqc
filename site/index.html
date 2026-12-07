@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>codeqc · 开源的工业喷码质量检测系统</title>
+<meta name="description" content="相机 → 识别 → 判定 → PLC，一条链路打通。开源的喷码 OCV 检测软件，零授权成本，可在浏览器里改流程。实测 68 件/分，单帧 903ms。">
+<meta name="theme-color" content="#0b0f14">
+<meta property="og:title" content="codeqc · 开源的工业喷码质量检测系统">
+<meta property="og:description" content="相机 → 识别 → 判定 → PLC。YAML 配流程，浏览器改参数，零授权成本。">
+<meta property="og:type" content="website">
+<meta property="og:image" content="assets/flow.svg">
+<link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<!-- ═══════════ 顶栏 ═══════════ -->
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <svg viewBox="0 0 44 44" width="26" height="26" aria-hidden="true">
+        <rect x="0.75" y="0.75" width="42.5" height="42.5" rx="9.5" fill="#0d1117" stroke="#2b3441" stroke-width="1.5"/>
+        <g stroke="#3ddc97" stroke-width="2.6" stroke-linecap="square" fill="none">
+          <path d="M9 15V11.5A2.5 2.5 0 0 1 11.5 9H15"/>
+          <path d="M29 9h3.5A2.5 2.5 0 0 1 35 11.5V15"/>
+          <path d="M35 29v3.5a2.5 2.5 0 0 1-2.5 2.5H29"/>
+          <path d="M15 35h-3.5A2.5 2.5 0 0 1 9 32.5V29"/>
+        </g>
+        <path d="M14 22h16" stroke="#3ddc97" stroke-width="1.6" stroke-linecap="round" opacity="0.45"/>
+        <path d="M16.5 22.4l4.1 4.1 7.2-7.6" fill="none" stroke="#e8eef6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <a href="#" class="brand-name">codeqc</a>
+      <span class="brand-tag">MKD STUDIO</span>
+    </div>
+
+    <nav class="nav" id="nav">
+      <a href="#capability">能力</a>
+      <a href="#arch">架构</a>
+      <a href="#pipeline">流程</a>
+      <a href="#start">快速开始</a>
+      <a href="#honest">已知限制</a>
+      <a href="#compare">对比</a>
+    </nav>
+
+    <a class="hdr-cta" href="https://github.com/McKayDai-MKD/codeqc">
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
+      </svg>
+      <span>GitHub</span>
+    </a>
+
+    <button class="burger" id="burger" aria-label="菜单" aria-expanded="false">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 6h14M3 10h14M3 14h14"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<!-- ═══════════ Hero ═══════════ -->
+<section class="hero">
+  <div class="wrap hero-grid">
+
+    <div>
+      <span class="pill">
+        <i class="led"></i>
+        v0.1.0 · 未经真实产线验证
+      </span>
+
+      <h1>喷码打歪了，<br><em>设备自己看得出来</em></h1>
+
+      <p class="lede">
+        codeqc 是一套开源的工业喷码检测（OCV）软件。
+        <b>相机取图 → 文字识别 → 规则判定 → 给 PLC 信号</b>，
+        一条链路跑完。流程用 YAML 写，参数在浏览器里改，<b>零授权成本</b>。
+      </p>
+
+      <div class="hero-btns">
+        <a class="btn btn-primary" href="#start">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 2l8 6-8 6z"/>
+          </svg>
+          三步跑起来
+        </a>
+        <a class="btn btn-ghost" href="#arch">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/>
+            <rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/>
+          </svg>
+          看架构
+        </a>
+      </div>
+
+      <div class="cmdline">
+        <span class="prompt">$</span>
+        <code id="cmd" data-full='pip install -e ".[full]" &amp;&amp; codeqc run pipelines/example-metal.yaml'><span class="c">安装</span> pip install -e ".[full]"<span class="sep">·</span><span class="c">运行</span> codeqc run pipelines/example-metal.yaml</code>
+        <button id="copyBtn" title="复制完整命令">复制</button>
+      </div>
+    </div>
+
+    <!-- 设备面板模拟：这不是截图，是真的按现场布局画的 -->
+    <div class="panel">
+      <div class="panel-bar">
+        <span class="dots"><i></i><i></i><i></i></span>
+        <span>codeqc / 生产监控</span>
+        <span class="sp"></span>
+        <span class="run">运行中</span>
+      </div>
+
+      <div class="verdict">
+        <div class="v-left">
+          <div class="v-code" id="vCode">OK</div>
+          <div class="v-sub" id="vSub">全部通过</div>
+        </div>
+        <div class="v-meta">
+          第 <b id="vSeq">8,642</b> 件<br>
+          <b id="vMs">902</b> ms
+        </div>
+      </div>
+
+      <div class="fields">
+        <div class="frow">
+          <span class="tick">✓</span><span class="fname">sn</span>
+          <span class="fval" id="fSn">DEMO-SN-20261207-A01</span>
+        </div>
+        <div class="frow">
+          <span class="tick">✓</span><span class="fname">lot</span>
+          <span class="fval" id="fLot">CD1163</span>
+        </div>
+        <div class="frow">
+          <span class="tick">✓</span><span class="fname">qty</span>
+          <span class="fval" id="fQty">80PCS</span>
+        </div>
+      </div>
+
+      <div class="meters">
+        <div class="meter">
+          <span class="mname">合格率</span>
+          <span class="mbar"><i style="width:99.5%"></i></span>
+          <span class="mval">99.5%</span>
+        </div>
+        <div class="meter">
+          <span class="mname">节拍</span>
+          <span class="mbar"><i style="width:68%"></i></span>
+          <span class="mval">68 件/分</span>
+        </div>
+        <div class="meter">
+          <span class="mname">触发源</span>
+          <span class="mbar"><i style="width:100%"></i></span>
+          <span class="mval">PLC 线圈</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ═══════════ 指标带 ═══════════ -->
+<div class="band">
+  <div class="band-in">
+    <div class="metric hl">
+      <div class="m-k">常驻吞吐</div>
+      <div class="m-v">68<span class="unit">件/分</span></div>
+      <div class="m-n">x86 · 无 GPU</div>
+    </div>
+    <div class="metric">
+      <div class="m-k">单帧端到端</div>
+      <div class="m-v">903<span class="unit">ms</span></div>
+      <div class="m-n">12MP 取图到 PLC 出信号</div>
+    </div>
+    <div class="metric">
+      <div class="m-k">自动化测试</div>
+      <div class="m-v">455<span class="unit">项</span></div>
+      <div class="m-n">16 个套件全部通过</div>
+    </div>
+    <div class="metric">
+      <div class="m-k">授权成本</div>
+      <div class="m-v">0<span class="unit">元</span></div>
+      <div class="m-n">Apache-2.0 · 含商用</div>
+    </div>
+    <div class="metric">
+      <div class="m-k">能力单元</div>
+      <div class="m-v">9<span class="unit">/ 14</span></div>
+      <div class="m-n">剩余 5 个见已知限制</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ 能力 ═══════════ -->
+<section class="sec" id="capability">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker">Capability</span>
+      <h2>不是"AI 识别"，是可以摆进产线的一条链路</h2>
+      <p>
+        每一个能力单元独立可用、独立测试。流程里把它们串起来，
+        在 YAML 里改顺序和参数，不需要改一行代码。
+      </p>
+    </div>
+
+    <div class="grid grid-3">
+
+      <div class="cell">
+        <div class="cell-ico">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="1.5" y="4" width="13" height="8" rx="1.5"/><circle cx="8" cy="8" r="2.5"/>
+            <path d="M11.5 6.5h.01"/>
+          </svg>
+        </div>
+        <h3>取图与容错</h3>
+        <p>
+          三态状态机：正常 / 重连中 / 故障。相机被占用、网线通但不出图、
+          传感器坏了，都会被区分开 —— 不会永远停在"正在重连"骗人。
+          <span class="code-inline">camera</span>
+        </p>
+      </div>
+
+      <div class="cell">
+        <div class="cell-ico">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 12L6 5l3 4 2-2.5L14 12z"/><circle cx="11.5" cy="3.5" r="1.5"/>
+          </svg>
+        </div>
+        <h3>图像预处理</h3>
+        <p>
+          15 种操作：光照校正、CLAHE、二值化、形态学、去噪。
+          参数带中文说明，界面上直接生成表单，现场工艺员能自己调。
+          <span class="code-inline">preprocess</span>
+        </p>
+      </div>
+
+      <div class="cell">
+        <div class="cell-ico">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 4h10M3 8h7M3 12h4"/><path d="M11.5 10.5l1.5 1.5 2-2.5"/>
+          </svg>
+        </div>
+        <h3>文字识别</h3>
+        <p>
+          推理后端可换：Paddle（x86 生产可用）/ ONNX（ARM 板子用）/
+          Null（测试）。换后端只改一个参数，不动业务代码。
+          <span class="code-inline">ocr</span>
+        </p>
+      </div>
+
+      <div class="cell">
+        <div class="cell-ico">
+          <svg viewBox="0 0 16 16" fill="currentColor">
+            <rect x="1" y="4" width="1.2" height="8"/><rect x="3" y="4" width="2" height="8"/>
+            <rect x="6" y="4" width="1.2" height="8"/><rect x="8.2" y="4" width="2.2" height="8"/>
+            <rect x="11.2" y="4" width="1.2" height="8"/><rect x="13" y="4" width="2" height="8"/>
+          </svg>
+        </div>
+        <h3>条码解码</h3>
+        <p>
+          EAN-13 / Code128 / 二维码。走独立的旁路，不经过 OCR ——
+          实测证明条码在 640 缩放下 OCR 检不出，两条路必须分开。
+          <span class="code-inline">code_reader</span>
+        </p>
+      </div>
+
+      <div class="cell">
+        <div class="cell-ico">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 8l3.5 3.5L14 3"/>
+          </svg>
+        </div>
+        <h3>规则判定</h3>
+        <p>
+          格式、长度、日期合法性（含闰年与未来日期）、数值越界。
+          内置形近字容错（0/O、1/l、5/S），不打不相干的报告。
+          <span class="code-inline">ocv</span>
+        </p>
+      </div>
+
+      <div class="cell">
+        <div class="cell-ico">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1.5 2.5h4v11h-4zM6.5 2.5h3v11h-3zM10.5 2.5h4v11h-4z"/>
+          </svg>
+        </div>
+        <h3>PLC 输出</h3>
+        <p>
+          Modbus TCP / 裸 TCP / 文件。支持脉冲宽度、极性反转、
+          断网退避重连。IO 断开时返回失败但<b>不让检测停</b>。
+          <span class="code-inline">io_comm</span>
+        </p>
+      </div>
+
+      <div class="cell">
+        <div class="cell-ico">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <ellipse cx="8" cy="4" rx="5.5" ry="2"/><path d="M2.5 4v8c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2V4"/>
+            <path d="M2.5 8c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2"/>
+          </svg>
+        </div>
+        <h3>结果归档</h3>
+        <p>
+          SQLite 双表：明细留 7 天，按小时聚合留 2 年。
+          <b>删掉明细趋势还在</b> —— 工控机 eMMC 才 32GB，这么分才存得住。
+          <span class="code-inline">record</span>
+        </p>
+      </div>
+
+      <div class="cell">
+        <div class="cell-ico">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M1.5 6h13M5 2.5v3.5"/>
+          </svg>
+        </div>
+        <h3>三块界面</h3>
+        <p>
+          操作工看生产页（超大 OK/NG），班组长看统计页，
+          工程师改参数。纯本地网页，零安装、手机也能看。
+          <span class="code-inline">web</span>
+        </p>
+      </div>
+
+      <div class="cell">
+        <div class="cell-ico">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 1.5v5M8 14.5v-3"/><circle cx="8" cy="8" r="2.5"/>
+            <path d="M3.5 3.5l1.8 1.8M10.7 10.7l1.8 1.8M1.5 8h3M11.5 8h3M3.5 12.5l1.8-1.8M10.7 5.3l1.8-1.8"/>
+          </svg>
+        </div>
+        <h3>运维守护</h3>
+        <p>
+          独立进程：原子升级、断电三阶段回滚、遥测、远程命令。
+          <b>主程序崩溃时它仍存活</b>，才能把设备救回来。
+          <span class="code-inline">agent</span>
+        </p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 架构 ═══════════ -->
+<section class="sec" id="arch">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker">Architecture</span>
+      <h2>数据流是单向的，每一段都能单独接仪表</h2>
+      <p>
+        主链七个节点，跑完一帧约 903ms。每个节点独立报耗时，
+        慢在哪一段一眼能看出来，不用猜。
+      </p>
+    </div>
+
+    <div class="arch-fig">
+      <img src="assets/flow.svg" alt="codeqc 数据流架构图：触发 → 取图 → 预处理 → 识别 → 判定 → 输出 / 归档" width="640" height="360">
+      <div class="arch-cap">
+        <span><b>绿框</b> = 已实现并测试</span>
+        <span><b>灰框</b> = 界面层</span>
+        <span><b>虚线</b> = 旁路（条码跳过 OCR）</span>
+        <span><b>底部横线</b> = 独立进程边界</span>
+      </div>
+    </div>
+
+    <div class="grid grid-3" style="margin-top:24px">
+      <div class="cell">
+        <h3>单帧耗时怎么分</h3>
+        <p>
+          OCR 约占 900ms 中的 860ms，是绝对瓶颈。
+          预处理只要 17ms —— 这个数字推翻了"预处理是耗时大头"的判断（实测见
+          <a href="#honest">已知限制</a>）。
+        </p>
+      </div>
+      <div class="cell">
+        <h3>触发为什么必须是真的</h3>
+        <p>
+          连续模式实测 2 秒跑了 <b>3921 帧</b>。一个产品在视野里停 1.5 秒会被判几百次，
+          产量和不良率全是错的。所以触发必须来自 PLC 线圈，不是定时器。
+        </p>
+      </div>
+      <div class="cell">
+        <h3>为什么不用 WebSocket</h3>
+        <p>
+          界面 500ms 轮询。产线要的是"秒级知道状态"，不是毫秒级；
+          轮询断线恢复的逻辑几乎为零，现场调试时少一个故障源。
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 流程示例 ═══════════ -->
+<section class="sec" id="pipeline">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker">Pipeline</span>
+      <h2>换个产品，改一个 YAML，不是改代码</h2>
+      <p>
+        下面是一个真实的流程定义。节点按 <code>from</code> 自动拓扑排序，
+        不需要手写执行顺序。
+      </p>
+    </div>
+
+    <div class="codeblock">
+      <div class="cb-bar">
+        <span class="fn">pipelines/example-metal.yaml</span>
+        <span style="margin-left:auto">6 节点 · 实测 4023ms（首帧含模型加载）</span>
+      </div>
+<pre><span class="c"># 金属件激光刻印检测</span>
+<span class="k">name</span>: 金属件序列号检测
+<span class="k">nodes</span>:
+  - <span class="k">id</span>: cam
+    <span class="k">type</span>: camera
+    <span class="k">params</span>: {<span class="k">backend</span>: simulator, <span class="k">source</span>: examples/sample-metal.bmp}
+
+  - <span class="k">id</span>: pre
+    <span class="k">type</span>: preprocess
+    <span class="k">from</span>: [cam.image]
+    <span class="k">params</span>: {<span class="k">op</span>: gray}
+
+  - <span class="k">id</span>: read
+    <span class="k">type</span>: ocr
+    <span class="k">from</span>: [pre.image]
+    <span class="k">params</span>: {<span class="k">det_limit_side_len</span>: <span class="n">640</span>}
+
+  - <span class="k">id</span>: judge
+    <span class="k">type</span>: ocv
+    <span class="k">from</span>: [read.text]
+    <span class="k">params</span>:
+      <span class="k">rules</span>: <span class="s">'sn=DEMO-SN-\d{8}-[A-Z0-9]{3}:format'</span>
+
+  - <span class="k">id</span>: rec            <span class="c"># 入库，给统计页用</span>
+    <span class="k">type</span>: record
+    <span class="k">from</span>: [judge.ok, judge.reason, read.text, read.elapsed_ms]
+
+  - <span class="k">id</span>: out            <span class="c"># 给 PLC</span>
+    <span class="k">type</span>: io_comm
+    <span class="k">from</span>: [judge.ok, judge.reason]
+
+<span class="k">output</span>:
+  <span class="k">from</span>: judge</pre>
+    </div>
+
+    <p style="color:var(--c-faint);font-size:12.5px;font-family:var(--mono);margin-top:12px">
+      跑一遍：<code>codeqc run pipelines/example-metal.yaml</code> →
+      <span style="color:var(--c-signal)">判定：OK · 合格</span>
+    </p>
+  </div>
+</section>
+
+<!-- ═══════════ 快速开始 ═══════════ -->
+<section class="sec" id="start">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker">Quick Start</span>
+      <h2>三步，十分钟内看到 OK</h2>
+      <p>
+        不需要相机、不需要 PLC。<code>simulator</code> 后端会循环喂图片，
+        先把整条链路跑通，再接真设备。
+      </p>
+    </div>
+
+    <div class="steps">
+      <div class="step">
+        <div class="step-h">
+          <span class="step-n">1</span><span class="t">装依赖</span>
+          <span class="d">约 3 分钟</span>
+        </div>
+<pre><span class="p">git clone</span> https://github.com/McKayDai-MKD/codeqc.git
+<span class="p">cd</span> codeqc
+<span class="p">pip install</span> -e ".[full]"</pre>
+      </div>
+
+      <div class="step">
+        <div class="step-h">
+          <span class="step-n">2</span><span class="t">跑一个示例流程</span>
+          <span class="d">首帧约 4 秒</span>
+        </div>
+<pre><span class="p">codeqc run</span> pipelines/example-metal.yaml
+
+<span class="c"># cam  camera       OK   400ms</span>
+<span class="c"># pre  preprocess   OK    17ms</span>
+<span class="c"># read ocr          OK  3007ms</span>
+<span class="c"># judge ocv         OK     4ms</span>
+<span class="c"># 判定：OK · 合格</span></pre>
+      </div>
+
+      <div class="step">
+        <div class="step-h">
+          <span class="step-n">3</span><span class="t">打开界面</span>
+          <span class="d">浏览器 :8080</span>
+        </div>
+<pre><span class="p">python -m</span> codeqc.engine.ui_server \
+  <span class="p">--pipeline</span> pipelines/example-metal.yaml
+
+<span class="c"># 界面已启动： http://127.0.0.1:8080</span></pre>
+      </div>
+
+      <div class="step">
+        <div class="step-h">
+          <span class="step-n">4</span><span class="t">跑测试确认环境</span>
+          <span class="d">约 6 分钟</span>
+        </div>
+<pre><span class="p">bash</span> runall.sh
+
+<span class="c"># 全部套件通过 ✅  (17 个文件)</span></pre>
+      </div>
+    </div>
+
+    <p style="margin-top:22px;font-size:13.5px;color:var(--c-dim)">
+      需要 Python 3.9+，Linux / macOS 均可。Windows 可用 WSL2。
+      Paddle 在缺 AVX2 的老 CPU 上会报 <code>Illegal instruction</code>，
+      降级到 <code>paddlepaddle==2.6.2</code> 即可 —— 本项目默认就是这个版本。
+    </p>
+  </div>
+</section>
+
+<!-- ═══════════ 实测数据 ═══════════ -->
+<section class="sec">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker">Measured</span>
+      <h2>这些数字是怎么来的</h2>
+      <p>
+        测试机是一台无 GPU、CPU 不支持 AVX2 的老 x86 工控机。
+        在这上面跑出来的数，比在开发机上跑更有意义。
+      </p>
+    </div>
+
+    <!-- 样图 + 读数对照：让人一眼看到"输入长什么样、输出是什么"。
+         用无版权风险的生成图，不含任何真实设备信息。 -->
+    <figure class="specimen">
+      <img src="assets/sample-metal-web.jpg" alt="示例样图：金属表面激光刻印序列号" width="960" height="320" loading="lazy">
+      <figcaption>
+        <div class="sp-row">
+          <span class="sp-k">输入</span>
+          <span class="sp-v">960 × 320 · 灰度 · 金属反光 + 划痕</span>
+        </div>
+        <div class="sp-row">
+          <span class="sp-k">识别</span>
+          <span class="sp-v">DEMO-SN-20261207-A01<span class="sp-conf">conf 0.972</span></span>
+        </div>
+        <div class="sp-row">
+          <span class="sp-k">判定</span>
+          <span class="sp-v sp-ok">OK · 规则 sn=DEMO-SN-\d{8}-[A-Z0-9]{3}</span>
+        </div>
+      </figcaption>
+    </figure>
+
+    <div class="meas">
+      <div class="m">
+        <div class="k">OCR 单帧（12MP）</div>
+        <div class="v">1.85<span style="font-size:13px;color:var(--c-dim)">s</span></div>
+        <div class="d">原 36.1s，靠 det_limit_side_len=640 降下来</div>
+      </div>
+      <div class="m">
+        <div class="k">常驻吞吐</div>
+        <div class="v">68</div>
+        <div class="d">件/分，模型只加载一次</div>
+      </div>
+      <div class="m">
+        <div class="k">内存增长（60s）</div>
+        <div class="v">0<span style="font-size:13px;color:var(--c-dim)"> MB</span></div>
+        <div class="d">511–647MB 波动，无泄漏</div>
+      </div>
+      <div class="m">
+        <div class="k">断网时 10 次请求</div>
+        <div class="v">0<span style="font-size:13px;color:var(--c-dim)"> ms</span></div>
+        <div class="d">不阻塞产线，退避重连</div>
+      </div>
+    </div>
+
+    <p style="margin-top:16px;font-size:12.5px;color:var(--c-faint);font-family:var(--mono)">
+      注：455 项测试的完整输出可用 <code>bash runall.sh</code> 复现。
+      数字不与机器绑定，但会随输入图分辨率变化。
+    </p>
+  </div>
+</section>
+
+<!-- ═══════════ 已知限制 ═══════════ -->
+<section class="sec" id="honest">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker" style="color:var(--c-warn)">Known Limits</span>
+      <h2>做不到的，写在最前面</h2>
+      <p>
+        一个检测系统最危险的不是漏检，是<b>让人以为它什么都能检</b>。
+        下面这些现在做不到，用之前请先看清楚。
+      </p>
+    </div>
+
+    <div class="honest">
+      <h3>
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M8 4.5v4M8 11v.5"/><circle cx="8" cy="8" r="6.5"/>
+        </svg>
+        目前明确做不到的
+      </h3>
+      <ul>
+        <li><b>清晰度判定（模糊 / 断笔 / 虚印）没做。</b>需要多档模糊度的实拍样本才能定阈值，现在手上只有 3 张图。</li>
+        <li><b>工业相机 GigE 后端是空的。</b>调用会明确报"未实现，需海康 MVS 或大恒 SDK"，不是静默失败。</li>
+        <li><b>只在 x86 + Ubuntu 22.04 上跑过。</b>RK3588 / Jetson / 树莓派都没验证过，移植指南已写但没实机检验。</li>
+        <li><b>没有在真实产线上跑过一分钟。</b>所有数据都来自三张样品图 + 模拟器。</li>
+        <li><b>配方热切换没做。</b>换产品要重启 Worker，界面会明确告知，不会假装切成功。</li>
+        <li><b>在途产品保护没做。</b>切换配方时产线上还挂着的旧产品会被新规则误判。</li>
+        <li><b>不做硬件整机、不做认证。</b>CE / FCC 一项都没有，出口场景不适用。</li>
+      </ul>
+    </div>
+
+    <div class="grid grid-3" style="margin-top:24px">
+      <div class="cell">
+        <h3 style="color:var(--c-warn);font-size:14px">一次被推翻的判断</h3>
+        <p>
+          我一度认为"预处理能提速"，还把 <code>to_gray:false</code> 写进默认配置。
+          实测预处理反而慢 3 倍（732→2162ms），净亏 830ms。
+          <b>已撤销并记录在案。</b>
+        </p>
+      </div>
+      <div class="cell">
+        <h3 style="color:var(--c-warn);font-size:14px">一个隐蔽的 bug</h3>
+        <p>
+          统计表的原因分布曾经少记一半：JSON 字段用 UPSERT 直接替换而非累加。
+          <b>总数正确、只有原因少</b> —— 不看明细发现不了。已补回归测试。
+        </p>
+      </div>
+      <div class="cell">
+        <h3 style="color:var(--c-warn);font-size:14px">一个会害人的状态机</h3>
+        <p>
+          相机状态曾判断为"重连成功"，但重连成功 ≠ 能取到帧。
+          结果永远进不了故障态，操作工以为等等就好。<b>已改为连续失败计数。</b>
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 对比 ═══════════ -->
+<section class="sec" id="compare">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker">Positioning</span>
+      <h2>和商业方案比，赢在哪、输在哪</h2>
+      <p>
+        商业视觉软件的算法内核多是 Halcon 这类成熟商业库，精度上打不过。
+        所以不在这条线上竞争。
+      </p>
+    </div>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>维度</th>
+            <th>商业视觉软件</th>
+            <th>codeqc</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>难工况的极致精度</td>
+            <td><span class="yes">强</span>　成熟算法库数十年积累</td>
+            <td><span class="no">不如</span>　承认差距，不追</td>
+          </tr>
+          <tr>
+            <td>授权成本</td>
+            <td><span class="no">每台付授权费</span>　随设备数线性增长</td>
+            <td><span class="yes">0 元</span>　Apache-2.0 含商用</td>
+          </tr>
+          <tr>
+            <td>改配置的方式</td>
+            <td><span class="no">专用客户端</span>　常需 Windows</td>
+            <td><span class="yes">浏览器 + 文本</span>　可 diff、可版本管理</td>
+          </tr>
+          <tr>
+            <td>配置格式</td>
+            <td><span class="no">二进制 / 加密</span>　不可读</td>
+            <td><span class="yes">YAML 纯文本</span>　人可读、机器可解析</td>
+          </tr>
+          <tr>
+            <td>出问题怎么办</td>
+            <td><span class="no">等厂商</span>　源码不在手上</td>
+            <td><span class="yes">自己改</span>　代码在客户手里</td>
+          </tr>
+          <tr>
+            <td>做不到的工况</td>
+            <td><span class="mid">不说明</span>　要靠试才知道</td>
+            <td><span class="yes">公开列出</span>　见<a href="#honest">已知限制</a></td>
+          </tr>
+          <tr>
+            <td>模块数量</td>
+            <td><span class="yes">多</span>　但大量是参数变体</td>
+            <td><span class="mid">少</span>　9 个单元，每个都能用</td>
+          </tr>
+          <tr>
+            <td>上手门槛</td>
+            <td><span class="no">高</span>　上百个参数要理解</td>
+            <td><span class="mid">中</span>　要会写 YAML</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p style="margin-top:18px;font-size:13.5px;color:var(--c-dim);max-width:62ch">
+      <b style="color:var(--c-text)">一句话：不在"算得准"上赢，在"装得上、用得起、改得动"上赢。</b>
+      如果工况本身极其苛刻（低对比、强反光、极高速），现阶段别用这套。
+    </p>
+  </div>
+</section>
+
+<!-- ═══════════ 结尾 CTA ═══════════ -->
+<section class="cta">
+  <div class="wrap">
+    <h2>如果你手上有打码打不好的件，<br>这三张图能帮上大忙</h2>
+    <p>
+      现在最缺的不是代码，是样本。模糊的、断笔的、虚印的、
+      非纸质材料上的 —— 有一张算一张。
+    </p>
+    <p style="font-size:13px;color:var(--c-faint);margin-top:12px;font-family:var(--mono)">
+      不用会写代码。拖一张图、选三个下拉、写一句话，两分钟。<br>
+      图里有品牌名就涂掉 —— 不影响我们判断清晰度。
+    </p>
+    <div class="cta-btns">
+      <a class="btn btn-primary" href="https://github.com/McKayDai-MKD/codeqc">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
+        </svg>
+        去 GitHub 看看
+      </a>
+      <a class="btn btn-ghost" href="https://github.com/McKayDai-MKD/codeqc/issues/new?template=sample-image.yml&amp;title=%5B%E6%A0%B7%E5%9B%BE%5D+&amp;labels=sample-image">
+        提交一张样图
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 页脚 ═══════════ -->
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-in">
+      <div>
+        <div class="brand">
+          <svg viewBox="0 0 44 44" width="24" height="24" aria-hidden="true">
+            <rect x="0.75" y="0.75" width="42.5" height="42.5" rx="9.5" fill="#0d1117" stroke="#2b3441" stroke-width="1.5"/>
+            <g stroke="#3ddc97" stroke-width="2.6" stroke-linecap="square" fill="none">
+              <path d="M9 15V11.5A2.5 2.5 0 0 1 11.5 9H15"/>
+              <path d="M29 9h3.5A2.5 2.5 0 0 1 35 11.5V15"/>
+              <path d="M35 29v3.5a2.5 2.5 0 0 1-2.5 2.5H29"/>
+              <path d="M15 35h-3.5A2.5 2.5 0 0 1 9 32.5V29"/>
+            </g>
+            <path d="M16.5 22.4l4.1 4.1 7.2-7.6" fill="none" stroke="#e8eef6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="brand-name">codeqc</span>
+        </div>
+        <p class="ft-desc">
+          开源的工业喷码质量检测系统。<br>
+          Apache-2.0 授权，可商用。<br>
+          MKD Studio 出品。
+        </p>
+      </div>
+
+      <div>
+        <h4>文档</h4>
+        <ul>
+          <li><a href="https://github.com/McKayDai-MKD/codeqc#readme">README</a></li>
+          <li><a href="https://github.com/McKayDai-MKD/codeqc/blob/main/docs/ARCHITECTURE.md">架构说明</a></li>
+          <li><a href="https://github.com/McKayDai-MKD/codeqc/blob/main/docs/PORTING.md">移植指南</a></li>
+          <li><a href="https://github.com/McKayDai-MKD/codeqc/blob/main/docs/CAPABILITY-GAPS.md">能力缺口</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4>参与</h4>
+        <ul>
+          <li><a href="https://github.com/McKayDai-MKD/codeqc/blob/main/CONTRIBUTING.md">贡献指南</a></li>
+          <li><a href="https://github.com/McKayDai-MKD/codeqc/issues">Issues</a></li>
+          <li><a href="https://github.com/McKayDai-MKD/codeqc/blob/main/CHANGELOG.md">变更记录</a></li>
+          <li><a href="https://github.com/McKayDai-MKD/codeqc/blob/main/CODE_OF_CONDUCT.md">行为准则</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4>许可</h4>
+        <ul>
+          <li><a href="https://github.com/McKayDai-MKD/codeqc/blob/main/LICENSE">Apache-2.0</a></li>
+          <li><a href="https://github.com/McKayDai-MKD/codeqc/blob/main/NOTICE">第三方组件</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <span>v0.1.0</span>
+      <span class="sp"></span>
+      <span>基于 Apache-2.0 发布</span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

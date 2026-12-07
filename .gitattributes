@@ -1,0 +1,13 @@
+# 统一换行符：仓库里一律 LF。
+# 不加这个，Windows 上 clone 会得到 CRLF，
+# 而 runall.sh 是 shell 脚本，CRLF 会让它报 "bad interpreter"。
+* text=auto eol=lf
+
+# 二进制文件不要动
+*.jpg binary
+*.png binary
+*.bmp binary
+*.gif binary
+
+# shell 脚本必须 LF
+*.sh text eol=lf

@@ -1,0 +1,11 @@
+codeqc
+Copyright 2026 MKD Studio
+
+Licensed under the Apache License, Version 2.0.
+
+第三方组件：
+- OpenCV (Apache-2.0)
+- PaddlePaddle / PaddleOCR (Apache-2.0)
+- NumPy (BSD-3-Clause)
+- PyYAML (MIT)
+- pyzbar (MIT) / ZBar (LGPL-2.1)

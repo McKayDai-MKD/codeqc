@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codeqc"
+version = "0.1.0"
+description = "开源的工业喷码质量检测（OCV）系统：相机 → 识别 → 判定 → PLC，完整可跑"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+authors = [{ name = "MKD Studio" }]
+keywords = ["ocv", "machine-vision", "industrial", "ocr", "quality-control", "modbus"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Manufacturing",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+
+dependencies = [
+    "numpy>=1.21",
+    "opencv-python>=4.5",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+ocr = ["paddlepaddle==2.6.2", "paddleocr>=2.7,<3"]
+barcode = ["pyzbar>=0.1.9"]
+full = ["paddlepaddle==2.6.2", "paddleocr>=2.7,<3", "pyzbar>=0.1.9"]
+
+[project.scripts]
+codeqc = "codeqc.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/McKayDai-MKD/codeqc"
+Documentation = "https://github.com/McKayDai-MKD/codeqc/tree/main/docs"
+Issues = "https://github.com/McKayDai-MKD/codeqc/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]

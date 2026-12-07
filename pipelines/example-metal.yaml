@@ -1,0 +1,56 @@
+# 示例流程：金属件激光刻印序列号检测
+#
+# 与 example-box.yaml 的差别：
+#   预处理用 clahe（局部对比增强）而不是 illuminate
+#   因为金属件的问题是反光 + 对比度不均，不是暗处被压掉
+
+name: 金属件序列号检测
+version: 1
+description: 检查序列号是否完整，格式为字母数字组合
+
+nodes:
+  - id: cam
+    type: camera
+    params:
+      backend: simulator
+      source: examples/sample-metal.jpg
+
+  # 实测：这张图（C 金属刻印）原图 OCR 只要 878ms 就 OK，
+  # clahe 虽然有帮助但会增加耗时，第一版先用最简单的灰度
+  - id: pre
+    type: preprocess
+    from: [cam.image]
+    params:
+      op: gray
+
+  - id: read
+    type: ocr
+    from: [pre.image]
+    params:
+      det_limit_side_len: 640
+
+  - id: judge
+    type: ocv
+    from: [read.text]
+    params:
+      rules: 'sn=DEMO-SN-\d{8}-[A-Z0-9]{3}:format'
+
+  # 结果入库：给统计界面用
+  # 明细留 7 天（查"刚才这件为什么 NG"），聚合留 2 年（看趋势）
+  - id: rec
+    type: record
+    from: [judge.ok, judge.reason, judge.ng_fields, read.text, read.elapsed_ms]
+    params:
+      recipe: 金属件
+      batch_size: 20
+      flush_ms: 1000
+
+  - id: out
+    type: io_comm
+    from: [judge.ok, judge.reason]
+    params:
+      protocol: file
+      file_path: results.jsonl
+
+output:
+  from: judge

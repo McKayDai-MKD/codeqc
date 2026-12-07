@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 我还不确定该不该开工单
+    url: https://github.com/McKayDai-MKD/codeqc/blob/main/docs/CAPABILITY-GAPS.md
+    about: 先看这份清单。很多"问题"其实是还没做的功能，这里写得很清楚。
+  - name: 我想先跑起来看看
+    url: https://github.com/McKayDai-MKD/codeqc#快速开始
+    about: 三步、十分钟。不需要相机也不需要 PLC。

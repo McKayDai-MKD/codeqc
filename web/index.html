@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>喷码检测 · 默客戴 MKD</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+
+<!-- ══ 顶栏 ══ -->
+<header class="topbar">
+  <div class="brand">默客戴 <span class="brand-en">MKD</span></div>
+  <div class="tabs-top">
+    <button class="tab-top active" data-page="prod">生产</button>
+    <button class="tab-top" data-page="stats">统计</button>
+  </div>
+  <div class="pipe" id="pipeName">—</div>
+  <div class="spacer"></div>
+  <div class="clock" id="clock">--:--</div>
+  <div class="status" id="status"><span class="dot"></span><span id="statusText">连接中</span></div>
+</header>
+
+<!-- ══ 生产页 ══ -->
+<div class="page" id="pageProd">
+  <main class="main">
+    <section class="verdict" id="verdict" data-state="idle">
+      <div class="verdict-code" id="verdictCode">—</div>
+      <div class="verdict-sub" id="verdictSub">等待第一件产品</div>
+      <div class="verdict-meta" id="verdictMeta"></div>
+    </section>
+
+    <section class="stats">
+      <div class="stat-row">
+        <div class="stat">
+          <div class="stat-label">本班产量</div>
+          <div class="stat-value" id="statTotal">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">不合格</div>
+          <div class="stat-value danger" id="statNg">0</div>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="kv"><span>合格率</span><b id="statRate">—</b></div>
+      <div class="kv"><span>平均耗时</span><b id="statAvg">—</b></div>
+      <div class="kv"><span>节拍</span><b id="statFps">—</b></div>
+      <div class="kv"><span>触发源</span><b id="statTrig">—</b></div>
+      <div class="bar"><div class="bar-fill" id="rateBar"></div></div>
+      <div class="hint" id="statHint">—</div>
+    </section>
+  </main>
+
+  <section class="events">
+    <div class="events-head">
+      <span>最近判定</span>
+      <span class="muted" id="evCount"></span>
+    </div>
+    <div class="events-list" id="events"></div>
+  </section>
+
+  <nav class="actions">
+    <button class="btn btn-primary" id="btnSwitch">切换产品</button>
+    <button class="btn btn-warn" id="btnPause">暂停</button>
+    <button class="btn btn-ghost" id="btnSettings">设备设置</button>
+  </nav>
+</div>
+
+<!-- ══ 统计页 ══ -->
+<div class="page" id="pageStats" hidden>
+  <div class="stats-wrap">
+    <div class="stats-head">
+      <div class="seg" id="segRange">
+        <button data-h="8" class="active">本班 8h</button>
+        <button data-h="24">24h</button>
+        <button data-h="72">3天</button>
+        <button data-h="168">7天</button>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn btn-ghost btn-sm" id="btnExport">导出 CSV</button>
+    </div>
+
+    <div class="kpi-row">
+      <div class="kpi"><div class="kpi-label">总数</div><div class="kpi-value" id="kTotal">—</div></div>
+      <div class="kpi"><div class="kpi-label">合格</div><div class="kpi-value ok" id="kOk">—</div></div>
+      <div class="kpi"><div class="kpi-label">不合格</div><div class="kpi-value ng" id="kNg">—</div></div>
+      <div class="kpi"><div class="kpi-label">合格率</div><div class="kpi-value" id="kRate">—</div></div>
+      <div class="kpi"><div class="kpi-label">平均耗时</div><div class="kpi-value" id="kAvg">—</div></div>
+    </div>
+
+    <div class="stats-cols">
+      <div class="card">
+        <div class="card-title">分小时趋势</div>
+        <div class="chart" id="chartHours"></div>
+        <div class="muted" id="chartHint"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">不合格原因分布</div>
+        <div class="reasons" id="reasonList"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        明细记录
+        <label class="chk"><input type="checkbox" id="chkNgOnly"> 只看不合格</label>
+      </div>
+      <div class="table-wrap">
+        <table class="tbl">
+          <thead><tr>
+            <th>时间</th><th>班次</th><th>判定</th><th>原因</th>
+            <th>耗时</th><th>识别文本</th>
+          </tr></thead>
+          <tbody id="tblBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ 弹层：切换产品 ══ -->
+<div class="modal" id="modalSwitch" hidden>
+  <div class="modal-box">
+    <div class="modal-title">选择产品</div>
+    <div class="modal-body">
+      <div class="pipe-grid" id="pipeGrid"></div>
+      <div class="warn-box" id="switchWarn" hidden>
+        <b>注意：产线上可能还有上一款产品</b>
+        <p>切换后新规则立即生效，在途产品会被误判。建议等 10 秒或清空产线后再切。</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close="modalSwitch">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ 弹层：设备设置（工程师） ══ -->
+<div class="modal" id="modalSettings" hidden>
+  <div class="modal-box wide">
+    <div class="modal-title">设备设置 <span class="muted">（工程师）</span></div>
+    <div class="tabs" id="tabs"></div>
+    <div class="modal-body" id="settingsBody">
+      <div class="muted">加载中…</div>
+    </div>
+    <div class="modal-foot">
+      <span class="muted" id="settingsHint">参数说明来自后端 schema，改完需重载生效</span>
+      <button class="btn btn-ghost" data-close="modalSettings">关闭</button>
+      <button class="btn btn-primary" id="btnReload">重载流程</button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="44" height="44" role="img" aria-label="codeqc">
+  <!-- 标记：取景框 + 扫描线 + 校验勾。
+       取景框＝相机对位，扫描线＝识别，勾＝判定通过。
+       三条信息压在一个 44px 的方框里，缩小到 16px 仍能辨认。 -->
+  <rect x="0.75" y="0.75" width="42.5" height="42.5" rx="9.5"
+        fill="#0d1117" stroke="#2b3441" stroke-width="1.5"/>
+
+  <!-- 四角取景标记 -->
+  <g stroke="#3ddc97" stroke-width="2.6" stroke-linecap="square" fill="none">
+    <path d="M9 15V11.5A2.5 2.5 0 0 1 11.5 9H15"/>
+    <path d="M29 9h3.5A2.5 2.5 0 0 1 35 11.5V15"/>
+    <path d="M35 29v3.5a2.5 2.5 0 0 1-2.5 2.5H29"/>
+    <path d="M15 35h-3.5A2.5 2.5 0 0 1 9 32.5V29"/>
+  </g>
+
+  <!-- 中部扫描线 -->
+  <path d="M14 22h16" stroke="#3ddc97" stroke-width="1.6"
+        stroke-linecap="round" opacity="0.45"/>
+
+  <!-- 校验勾 -->
+  <path d="M16.5 22.4l4.1 4.1 7.2-7.6" fill="none"
+        stroke="#e8eef6" stroke-width="3" stroke-linecap="round"
+        stroke-linejoin="round"/>
+</svg>

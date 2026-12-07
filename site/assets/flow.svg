@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img"
+     aria-label="codeqc 数据流架构图：触发、取图、识别、判定、输出、归档">
+  <defs>
+    <style>
+      .bg   { fill: #0b0f14; }
+      .grid { stroke: #171f29; stroke-width: 1; }
+      .box  { fill: #131a23; stroke: #2b3441; stroke-width: 1.5; rx: 7; }
+      .boxA { fill: #10241c; stroke: #3ddc97; stroke-width: 1.5; rx: 7; }
+      .lbl  { fill: #e8eef6; font: 600 12px/1 "JetBrains Mono", Consolas, monospace; }
+      .sub  { fill: #7c8b9d; font: 400 9.5px/1 "JetBrains Mono", Consolas, monospace; }
+      .mono { fill: #5fbf8f; font: 400 9px/1 "JetBrains Mono", Consolas, monospace; }
+      .flow { stroke: #3ddc97; stroke-width: 1.6; fill: none; marker-end: url(#arw); }
+      .flowD{ stroke: #3a4756; stroke-width: 1.4; fill: none; stroke-dasharray: 4 4; marker-end: url(#arw2); }
+      .rail { stroke: #1f2833; stroke-width: 1; stroke-dasharray: 2 5; }
+      .tag  { fill: #0b0f14; stroke: #2b3441; stroke-width: 1; rx: 3; }
+      .tagt { fill: #7c8b9d; font: 400 8.5px/1 "JetBrains Mono", Consolas, monospace; }
+    </style>
+    <marker id="arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0L8 4L0 8z" fill="#3ddc97"/>
+    </marker>
+    <marker id="arw2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0L8 4L0 8z" fill="#3a4756"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="640" height="360"/>
+
+  <!-- 工程网格 -->
+  <g class="grid">
+    <path d="M0 40H640M0 80H640M0 120H640M0 160H640M0 200H640M0 240H640M0 280H640M0 320H640"/>
+    <path d="M40 0V360M80 0V360M120 0V360M160 0V360M200 0V360M240 0V360M280 0V360M320 0V360M360 0V360M400 0V360M440 0V360M480 0V360M520 0V360M560 0V360M600 0V360"/>
+  </g>
+
+  <!-- 标题行 -->
+  <text class="lbl" x="28" y="30" style="font-size:13px">检测主链路</text>
+  <text class="sub" x="112" y="30">YAML 定义 · 拓扑排序执行 · 单帧 903ms</text>
+  <path d="M28 40H612" stroke="#2b3441" stroke-width="1"/>
+
+  <!-- ① 触发 -->
+  <rect class="boxA" x="28" y="58" width="86" height="52"/>
+  <text class="lbl" x="40" y="79">01 触发</text>
+  <text class="sub" x="40" y="95">PLC 线圈</text>
+  <text class="mono" x="40" y="105">rising edge</text>
+
+  <!-- ② 取图 -->
+  <rect class="boxA" x="140" y="58" width="86" height="52"/>
+  <text class="lbl" x="152" y="79">02 取图</text>
+  <text class="sub" x="152" y="95">camera</text>
+  <text class="mono" x="152" y="105">3 states</text>
+
+  <!-- ③ 预处理 -->
+  <rect class="boxA" x="252" y="58" width="86" height="52"/>
+  <text class="lbl" x="264" y="79">03 预处理</text>
+  <text class="sub" x="264" y="95">preprocess</text>
+  <text class="mono" x="264" y="105">15 ops</text>
+
+  <!-- ④ 识别 -->
+  <rect class="boxA" x="364" y="58" width="86" height="52"/>
+  <text class="lbl" x="376" y="79">04 识别</text>
+  <text class="sub" x="376" y="95">ocr / barcode</text>
+  <text class="mono" x="376" y="105">3 engines</text>
+
+  <!-- ⑤ 判定 -->
+  <rect class="boxA" x="476" y="58" width="86" height="52"/>
+  <text class="lbl" x="488" y="79">05 判定</text>
+  <text class="sub" x="488" y="95">ocv</text>
+  <text class="mono" x="488" y="105">rules</text>
+
+  <!-- 主链连线 -->
+  <path class="flow" d="M114 84H136"/>
+  <path class="flow" d="M226 84H248"/>
+  <path class="flow" d="M338 84H360"/>
+  <path class="flow" d="M450 84H472"/>
+
+  <!-- ⑥ 输出：从判定往下 -->
+  <rect class="boxA" x="476" y="146" width="86" height="52"/>
+  <text class="lbl" x="488" y="167">06 输出</text>
+  <text class="sub" x="488" y="183">io_comm</text>
+  <text class="mono" x="488" y="193">modbus / tcp</text>
+  <path class="flow" d="M519 110V142"/>
+
+  <!-- ⑦ 归档 -->
+  <rect class="boxA" x="364" y="146" width="86" height="52"/>
+  <text class="lbl" x="376" y="167">07 归档</text>
+  <text class="sub" x="376" y="183">record</text>
+  <text class="mono" x="376" y="193">sqlite</text>
+  <path class="flow" d="M472 172H454"/>
+
+  <!-- ⑧ 看板 -->
+  <rect class="box" x="252" y="146" width="86" height="52"/>
+  <text class="lbl" x="264" y="167">08 看板</text>
+  <text class="sub" x="264" y="183">web ui</text>
+  <text class="mono" x="264" y="193">:8080</text>
+  <path class="flow" d="M360 172H342"/>
+
+  <!-- 旁路：条码直接送判定，不经过 OCR。
+       从"04 识别"框右下角绕到"05 判定"框左下角，全程在框外的空白带里走。 -->
+  <path class="flowD" d="M450 108v14h34v14"/>
+  <rect class="tag" x="352" y="122" width="96" height="14"/>
+  <text class="tagt" x="358" y="132.5">条码旁路，跳过 OCR</text>
+
+  <!-- 运维层（独立进程） -->
+  <path d="M28 226H612" class="rail"/>
+  <rect class="box" x="28" y="242" width="584" height="46"/>
+  <text class="lbl" x="42" y="261">运维层 · 独立进程</text>
+  <text class="sub" x="42" y="277">原子升级 / 断电回滚 / 遥测 / 远程命令 — 主程序崩溃时本层仍存活，才能把设备救回来</text>
+
+  <!-- 底部指标 -->
+  <text class="mono" x="28" y="316">68 件/分</text>
+  <text class="sub"  x="28" y="330">常驻吞吐（x86 无 GPU）</text>
+
+  <text class="mono" x="160" y="316">903 ms</text>
+  <text class="sub"  x="160" y="330">单帧端到端</text>
+
+  <text class="mono" x="264" y="316">479 项</text>
+  <text class="sub"  x="264" y="330">自动化测试</text>
+
+  <text class="mono" x="368" y="316">9 / 14</text>
+  <text class="sub"  x="368" y="330">能力单元已完成</text>
+
+  <text class="mono" x="472" y="316">0 元</text>
+  <text class="sub"  x="472" y="330">授权成本</text>
+</svg>

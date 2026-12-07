@@ -1,0 +1,23 @@
+version: 2
+updates:
+  # Python 依赖：只在有安全问题时提醒，不做日常升级 PR。
+  # 理由：paddlepaddle 锁在 2.6.2（3.x 在无 AVX2 的 CPU 上会 Illegal instruction），
+  # 自动升级会直接搞坏一批现场设备。
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "paddlepaddle"
+      - dependency-name: "paddleocr"
+      - dependency-name: "numpy"
+    labels:
+      - "dependencies"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    labels:
+      - "dependencies"

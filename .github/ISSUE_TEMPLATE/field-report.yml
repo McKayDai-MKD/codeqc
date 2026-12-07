@@ -1,0 +1,68 @@
+name: 分享现场经验（不用写代码）
+description: 接过 PLC、装过设备、踩过坑 —— 这些经验比代码值钱
+title: "[经验] "
+labels: ["field-report", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## 这个模板是给现场工程师的
+
+        你不需要会写代码，也不需要提交 PR。
+
+        **告诉我你在产线上遇到了什么，我就能把它变成代码里的一个判断。**
+
+        举例：你说"三菱 FX5U 的 Modbus 线圈地址要减 1 才行"——
+        这一条就能让下一个用三菱的人少折腾两天。
+
+  - type: dropdown
+    id: topic
+    attributes:
+      label: 想分享什么
+      options:
+        - PLC 对接（Modbus / S7 / MC / FINS）
+        - 相机选型与调试（曝光、触发、光源）
+        - 触发信号（光电开关、编码器、去抖）
+        - 喷码机本身的问题（堵头、偏移、墨涸）
+        - 现场环境（粉尘、震动、温度、电磁干扰）
+        - 产线节拍与剔除机构
+        - 客户怎么选这类设备（采购视角）
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: story
+    attributes:
+      label: 具体踩了什么坑
+      description: |
+        用你自己的话说就行。说清三件事：
+
+        1. 你当时想做什么
+        2. 卡在哪一步
+        3. 最后怎么解决的（或者至今没解决）
+      placeholder: |
+        我们厂用三菱 FX5U，想读光电开关的信号。
+        文档写线圈地址从 0 开始，但实际要减 1 才能读到。
+        折腾了一整天才发现这个。后来问 FAE 才知道是欧系和日系编址习惯不同。
+    validations:
+      required: true
+
+  - type: textarea
+    id: advice
+    attributes:
+      label: 如果让你给下一个人一句提醒
+      placeholder: 接三菱之前先拿 Modbus Poll 扫一遍地址，别信文档。
+    validations:
+      required: false
+
+  - type: textarea
+    id: data
+    attributes:
+      label: 有没有可以公开的数据或截图
+      description: |
+        比如寄存器表、接线图、报错截图。
+
+        上传前请**确认不含客户信息**。
+    validations:
+      required: false

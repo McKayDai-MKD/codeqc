@@ -1,0 +1,150 @@
+name: 提交一张样图（最有价值）
+description: 提供一张真实工况的喷码照片。这是目前项目最缺的东西。
+title: "[样图] "
+labels: ["sample-image", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## 先说清楚这张图要用来干什么
+
+        我们要做「清晰度判定」—— 判断喷码是**模糊、断笔、虚印**还是合格。
+
+        这件事**没法凭空定阈值**。必须先有一批"人眼看是 NG"的真实照片，
+        才能知道机器该在哪个位置划线。所以这批样图是这个功能的前提。
+
+        ---
+
+        ### 提交前请务必确认
+
+        - [ ] 图里**没有**可识别的品牌名、logo、公司标识
+        - [ ] 图里**没有**客户名称、订单号、真实产品序列号
+        - [ ] 如果不确定，**涂掉或打码**再传（打码不影响我们判断清晰度）
+        - [ ] 已确认这张图可以公开（会随 Issue 一起公开在 GitHub 上）
+
+        > 如果你的图涉及客户保密，**不要传**。
+        > 只告诉我们"大概什么材料、大概多模糊"也是有用的信息，写在下面的文字里就行。
+
+  - type: dropdown
+    id: material
+    attributes:
+      label: 承印材料
+      description: 材料决定了对比度和反光，是最关键的一个维度。
+      options:
+        - 纸箱 / 瓦楞纸
+        - 塑料（光面）
+        - 塑料（哑光）
+        - 金属（拉丝 / 机加工面）
+        - 金属（铸件，表面粗糙）
+        - 玻璃 / 透明材质
+        - 薄膜 / 软包装
+        - 曲面（瓶、罐、管）
+        - 其他（请在下文说明）
+    validations:
+      required: true
+
+  - type: dropdown
+    id: defect
+    attributes:
+      label: 这张图想表达什么
+      description: 选一个最主要的。同一张图有多种情况就多开几个 Issue。
+      options:
+        - 合格（作为正样本对照）
+        - 轻微模糊，但仍可辨认
+        - 严重模糊，人眼吃力
+        - 断笔 / 缺点（点阵缺墨）
+        - 虚印 / 颜色太浅
+        - 拖影（产品在动时打的）
+        - 重影 / 双影
+        - 位置偏移（打歪了但字清楚）
+        - 字符粘连
+        - 其他
+    validations:
+      required: true
+
+  - type: dropdown
+    id: coding
+    attributes:
+      label: 喷码类型
+      options:
+        - 点阵喷墨（CIJ，连续喷墨）
+        - 激光刻印
+        - 热转印（TTO）
+        - 标签打印
+        - 钢印 / 压印
+        - 不确定
+    validations:
+      required: true
+
+  - type: textarea
+    id: shot
+    attributes:
+      label: 拍摄条件
+      description: 尽量写全。这些参数直接决定我们能不能复现你的画面。
+      placeholder: |
+        相机：手机 / 工业相机（型号）
+        距离：约 30cm
+        光照：车间顶灯 / 侧向打光 / 有强反光
+        分辨率：4032×3024
+        是否裁切过：否
+      value: |
+        相机：
+        距离：
+        光照：
+        分辨率：
+        是否裁切过：
+    validations:
+      required: true
+
+  - type: textarea
+    id: content
+    attributes:
+      label: 图里的字符内容（可脱敏）
+      description: |
+        把图上印的文字打出来，**把敏感部分替换成 X**。
+        这条很重要 —— 我们要用它来写检测规则，没有它就没法验证识别对不对。
+      placeholder: |
+        例如：
+        20251207 08:34
+        LOT CD1163
+        NW: 80PCS
+
+        脱敏示例：
+        20251207 08:34
+        LOT XX1163
+    validations:
+      required: true
+
+  - type: textarea
+    id: expect
+    attributes:
+      label: 你认为这张图该判合格还是不合格
+      description: 你的判断就是我们定阈值的依据。不用纠结"标准答案"，你的直觉就行。
+      placeholder: |
+        我认为这张应该判 NG，因为第三位数字已经看不清了。
+        但前两位还好，所以可能只需要报"局部缺陷"而不是整件报废。
+    validations:
+      required: true
+
+  - type: textarea
+    id: image
+    attributes:
+      label: 图片
+      description: |
+        直接把图**拖进这个输入框**，GitHub 会自动上传并插入链接。
+
+        建议：长边压到 2000px 以内、JPG 质量 85 左右。
+        原图几十 MB 没必要，压过之后细节够用。
+      placeholder: （把图拖到这里）
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 最后确认
+      options:
+        - label: 我确认这张图里没有品牌名、客户名、真实序列号等敏感信息
+          required: true
+        - label: 我同意这张图以 Apache-2.0 相关条款公开在本仓库
+          required: true
