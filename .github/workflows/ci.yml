@@ -1,0 +1,138 @@
+name: CI
+
+# 三条铁律：
+#   1. 不加徽章除非它是绿的 —— 红徽章比没徽章更劝退
+#   2. 不在 CI 里跑需要 OCR 模型的部分（模型 35MB，下载慢且只影响准确率不影响逻辑）
+#   3. 每个 job 都要能在干净 Ubuntu 上从零跑通，不依赖任何本机路径
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  syntax:
+    name: 语法检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: 编译全部源码与测试
+        run: |
+          python -m compileall -q src/ tests/
+          echo "✅ 语法检查通过"
+
+  # 核心 job：跑不依赖 OCR 模型的测试。
+  # 这些覆盖了编排、触发、配置、IO、入库、相机状态机，
+  # 正是"陌生人 clone 下来能不能用"的关键部分。
+  test-core:
+    name: 核心测试（不需要 OCR 模型）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy opencv-python-headless pyyaml
+
+      - name: 跑测试
+        env:
+          PYTHONPATH: src
+        run: |
+          set -e
+          fail=0
+          for f in tests/test_config.py tests/test_trigger.py \
+                   tests/test_engine.py tests/test_io_comm.py \
+                   tests/test_record.py tests/test_camera.py; do
+            echo "=== $f ==="
+            python "$f" || fail=1
+          done
+          exit $fail
+
+  # 路径可移植性：把代码放到完全陌生的目录、从别处启动，
+  # 验证"解压即用"这个承诺不是嘴上说的。
+  portability:
+    name: 路径可移植性
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: 装到陌生目录并从 /tmp 启动
+        run: |
+          set -e
+          pip install --upgrade pip -q
+          pip install numpy opencv-python-headless pyyaml -q
+          # 模拟别人 clone 到的任意位置
+          mkdir -p /tmp/somewhere-else
+          cp -r . /tmp/somewhere-else/codeqc
+          cd /tmp/somewhere-else/codeqc
+          pip install -e . -q
+
+          # 从 /tmp 启动，验证路径推导不依赖 cwd
+          cd /tmp
+          python -c "
+          import sys
+          sys.path.insert(0, '/tmp/somewhere-else/codeqc/src')
+          from codeqc.config import PATHS
+          assert 'somewhere-else' in str(PATHS.root), PATHS.root
+          assert (PATHS.root / 'examples').exists()
+          print('路径推导正确:', PATHS.root)
+          "
+          codeqc types > /dev/null
+          echo "✅ 解压即用成立"
+
+  web:
+    name: 界面静态检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: DOM id 与 JS 引用一致性
+        run: |
+          python - <<'PY'
+          import re, sys
+          html = open("web/index.html", encoding="utf-8").read()
+          js = open("web/app.js", encoding="utf-8").read()
+          html_ids = set(re.findall(r'id="([^"]+)"', html))
+          js_ids = set(re.findall(r"\$\('([^']+)'\)", js))
+          missing = js_ids - html_ids
+          if missing:
+              print("❌ JS 引用了不存在的 DOM id:", sorted(missing))
+              sys.exit(1)
+          print(f"✅ {len(html_ids)} 个 DOM id 全部对应")
+          PY
+
+      - name: 官网资源引用
+        run: |
+          python - <<'PY'
+          import re, os, sys
+          html = open("site/index.html", encoding="utf-8").read()
+          bad = []
+          for m in re.findall(r'(?:src|href)="((?!http|#)[^"]+)"', html):
+              if not os.path.exists(os.path.join("site", m)):
+                  bad.append(m)
+          if bad:
+              print("❌ 引用了不存在的资源:", bad)
+              sys.exit(1)
+          print("✅ 官网资源引用完整")
+          PY
