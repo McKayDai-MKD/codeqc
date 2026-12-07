@@ -180,6 +180,13 @@ h1 em {
   font-size: 16px; line-height: 1.75; color: var(--c-dim);
 }
 .lede b { color: var(--c-text); font-weight: 600; }
+/* 箭头在中文里两侧各留一点空隙，否则视觉上和空格分不开，
+   整句读起来像"相机取图 文字识别"两个词并列 */
+.lede b { white-space: nowrap; }
+@media (max-width: 480px) {
+  /* 极窄屏允许在箭头处断行，不然会撑出去 */
+  .lede b { white-space: normal; }
+}
 
 .hero-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
 
