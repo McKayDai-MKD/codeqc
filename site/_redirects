@@ -1,2 +1,14 @@
-# 官网只有单页，任何不存在的路径都回首页（避免 404 打断演示）
+# SPA 兜底：只接住"看起来像页面"的路径，避免把 robots.txt / assets / docs 吃掉。
+#
+# 之前的 `/*  /index.html  200` 太粗暴：
+#   - robots.txt 返回 200 但内容是 HTML，搜索引擎读不懂
+#   - 任何拼错的资源路径都静默回首页，排查困难
+
+# 静态文件与文档站一律放行，不兜底
+/assets/*      /assets/:splat      200
+/docs/*        /docs/:splat        200
+/robots.txt    /robots.txt         200
+/sitemap.xml   /sitemap.xml        200
+
+# 其余路径回首页（保留演示时"随便点不 404"的体验）
 /*  /index.html  200

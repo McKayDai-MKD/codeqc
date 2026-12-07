@@ -9,9 +9,9 @@
 用于产线上「印的字对不对」这一道工序：日期打歪了吗、批号对不对、条码扫得出吗、有没有漏印。
 判完给 PLC 一个 OK/NG 信号，让产线自动剔除。
 
-**[→ 官网 codeqc.pages.dev](https://codeqc.pages.dev)** · 有截图、有架构图、有做不到的清单
+**[→ 官网 codeqc.net](https://codeqc.net)** · 有截图、有架构图、有做不到的清单
 
-<a href="https://codeqc.pages.dev">
+<a href="https://codeqc.net">
 <picture>
   <img src="site/assets/screenshot.jpg" alt="codeqc 界面：左侧超大 OK/NG 判定，右侧产量与节拍，下方最近判定记录" width="880">
 </picture>

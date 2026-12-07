@@ -261,6 +261,7 @@ TPL = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · codeqc 文档</title>
 <meta name="description" content="{desc}">
+<link rel="canonical" href="https://codeqc.net/docs/{slug}">
 <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
 <link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="docs.css">
@@ -493,6 +494,7 @@ def main() -> int:
             nav=nav_html(name),
             toc="\n".join("      " + x for x in toc_items) or '<li><span class="muted">（无小节）</span></li>',
             kicker=f"docs / {name}",
+            slug=name.replace(".md", ""),
             body=body,
         ).replace("</body>", TOC_SCRIPT + "</body>")
         # ★ 同时产出两种路径：
@@ -528,7 +530,8 @@ def main() -> int:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>文档 · codeqc</title>
-<meta name="description" content="codeqc 文档：架构、板型移植、界面设计、能力缺口">
+<meta name="description" content="codeqc 文档：四个难点、架构、板型移植、界面设计、能力缺口">
+<link rel="canonical" href="https://codeqc.net/docs/">
 <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
 <link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="docs.css">
@@ -595,6 +598,33 @@ def main() -> int:
 .dc-d { font-size: 13px; color: var(--c-dim); line-height: 1.6; }
 @media (max-width: 700px) { .doc-cards { grid-template-columns: 1fr; } }
 """)
+
+    # ── sitemap.xml ──
+    # 手写容易漏页，这里从 PAGES 直接生成，改文档自动跟着变
+    BASE = "https://codeqc.net"
+    urls = [(f"{BASE}/", "1.0", "weekly")]
+    urls.append((f"{BASE}/docs/", "0.9", "weekly"))
+    for name, title, _ in PAGES:
+        if (DOCS / name).exists():
+            urls.append((f"{BASE}/docs/{name.replace('.md', '')}", "0.8", "monthly"))
+
+    items = []
+    for loc, pri, freq in urls:
+        items.append(
+            f"  <url>\n"
+            f"    <loc>{loc}</loc>\n"
+            f"    <changefreq>{freq}</changefreq>\n"
+            f"    <priority>{pri}</priority>\n"
+            f"  </url>"
+        )
+    sitemap = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "\n".join(items) +
+        "\n</urlset>\n"
+    )
+    (ROOT / "site" / "sitemap.xml").write_text(sitemap, encoding="utf-8")
+    print(f"  sitemap.xml  {len(urls)} 个 URL")
 
     print(f"已生成 {len(built)} 个文档页 + 1 个索引 → {OUT}")
     for name, size in built:

@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+
+# 文档站和资源要收录，别再被 SPA 兜底接走
+Disallow: /404.html
+
+Sitemap: https://codeqc.net/sitemap.xml
