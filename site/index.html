@@ -35,6 +35,7 @@
     </div>
 
     <nav class="nav" id="nav">
+      <a href="#screenshot">界面</a>
       <a href="#capability">能力</a>
       <a href="#arch">架构</a>
       <a href="#pipeline">流程</a>
@@ -186,6 +187,30 @@
     </div>
   </div>
 </div>
+
+<!-- ═══════════ 真界面 ═══════════ -->
+<section class="sec" id="screenshot">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker">Real UI</span>
+      <h2>这不是效果图，是跑出来的界面</h2>
+      <p>
+        下面这张是真实截的：<code>modbus</code> 线圈触发、94 件、
+        100% 合格、57 件/分、平均 931ms。截图时服务正在跑示例流程，
+        数据来自实际执行，不是编的。
+      </p>
+    </div>
+
+    <figure class="shot">
+      <img src="assets/screenshot.jpg" alt="codeqc 操作工界面：超大 OK 判定、本班产量 94、合格率 100%、节拍 57 件/分、触发源 PLC 线圈" width="1280" height="820" loading="lazy">
+      <figcaption>
+        <span><b>判定块</b>占屏 1/3，5 米外能看出机器在不在干活</span>
+        <span><b>触发源</b> 显示"PLC 线圈" —— 真等信号，不是定时轮询</span>
+        <span><b>三个按钮</b> 切换产品 / 暂停 / 设备设置</span>
+      </figcaption>
+    </figure>
+  </div>
+</section>
 
 <!-- ═══════════ 能力 ═══════════ -->
 <section class="sec" id="capability">

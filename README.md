@@ -1,9 +1,24 @@
 # codeqc
 
+[![CI](https://github.com/McKayDai-MKD/codeqc/actions/workflows/ci.yml/badge.svg)](https://github.com/McKayDai-MKD/codeqc/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-3ddc97.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.9%2B-4a9eff.svg)](pyproject.toml)
+
 **开源的工业喷码质量检测系统（OCV）。** 相机 → 识别 → 判定 → PLC，一条命令跑通。
 
 用于产线上「印的字对不对」这一道工序：日期打歪了吗、批号对不对、条码扫得出吗、有没有漏印。
 判完给 PLC 一个 OK/NG 信号，让产线自动剔除。
+
+**[→ 官网 codeqc.pages.dev](https://codeqc.pages.dev)** · 有截图、有架构图、有做不到的清单
+
+<a href="https://codeqc.pages.dev">
+<picture>
+  <img src="site/assets/screenshot.jpg" alt="codeqc 界面：左侧超大 OK/NG 判定，右侧产量与节拍，下方最近判定记录" width="880">
+</picture>
+</a>
+
+> 上面是操作工界面。产线上 5 米外要能一眼看出这台机器在不在正常干活，
+> 所以 OK/NG 占了三分之一屏，字号最大到 96px。
 
 ---
 

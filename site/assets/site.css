@@ -393,6 +393,21 @@ h3 { margin: 0; font-size: 15.5px; font-weight: 650; }
   border-radius: 3px; padding: 1px 5px;
 }
 
+/* ══ 真界面截图 ══
+   深色截图上加一圈细边，否则和页面底色糊在一起。 */
+.shot {
+  margin: 0; border: 1px solid var(--c-line2); border-radius: 6px;
+  background: var(--c-void); overflow: hidden;
+  box-shadow: 0 24px 60px -30px #000;
+}
+.shot img { display: block; width: 100%; height: auto; }
+.shot figcaption {
+  display: flex; flex-wrap: wrap; gap: 8px 22px;
+  padding: 12px 16px; border-top: 1px solid var(--c-line);
+  font-size: 12px; color: var(--c-faint);
+}
+.shot figcaption b { color: var(--c-signal); font-weight: 600; }
+
 /* ══ 架构图区 ══ */
 .arch-fig {
   border: 1px solid var(--c-line); border-radius: 6px;
