@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>架构 · codeqc 文档</title>
+<meta name="description" content="三层结构、四接口、为什么这么分">
+<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">文档</span>
+    </div>
+    <nav class="nav">
+      <a href="/">首页</a>
+      <a href="ARCHITECTURE" class="on">架构</a>
+      <a href="PORTING">板型移植</a>
+      <a href="UI-DESIGN">界面设计</a>
+      <a href="CAPABILITY-GAPS">能力缺口</a>
+    </nav>
+  </div>
+</header>
+
+<div class="docs-wrap">
+  <aside class="docs-side">
+    <div class="side-title">本页目录</div>
+    <ul class="side-toc">
+      <li><a href="#1-三条设计原则" class="d2">1. 三条设计原则</a></li>
+      <li><a href="#2-分层" class="d2">2. 分层</a></li>
+      <li><a href="#3-能力单元" class="d2">3. 能力单元</a></li>
+      <li><a href="#已有的-9-个" class="d3">已有的 9 个</a></li>
+      <li><a href="#为什么-locate-不做主路径" class="d3">为什么 <code>locate</code> 不做主路径</a></li>
+      <li><a href="#4-流程定义" class="d2">4. 流程定义</a></li>
+      <li><a href="#端口取值规则" class="d3">端口取值规则</a></li>
+      <li><a href="#执行顺序" class="d3">执行顺序</a></li>
+      <li><a href="#错误传播" class="d3">错误传播</a></li>
+      <li><a href="#5-平台抽象四接口" class="d2">5. 平台抽象：四接口</a></li>
+      <li><a href="#触发为什么要单独抽出来" class="d3">触发为什么要单独抽出来</a></li>
+      <li><a href="#为什么不定义通用张量推理接口" class="d3">为什么不定义「通用张量推理」接口</a></li>
+      <li><a href="#6-常驻运行" class="d2">6. 常驻运行</a></li>
+      <li><a href="#为什么必须常驻" class="d3">为什么必须常驻</a></li>
+      <li><a href="#三种模式" class="d3">三种模式</a></li>
+      <li><a href="#自动暂停只对真故障" class="d3">自动暂停只对真故障</a></li>
+      <li><a href="#7-数据存储" class="d2">7. 数据存储</a></li>
+      <li><a href="#写库不会阻断检测" class="d3">写库不会阻断检测</a></li>
+      <li><a href="#8-运维独立进程" class="d2">8. 运维（独立进程）</a></li>
+      <li><a href="#9-目录" class="d2">9. 目录</a></li>
+      <li><a href="#10-加一个新能力单元" class="d2">10. 加一个新能力单元</a></li>
+    </ul>
+  </aside>
+
+  <article class="docs-body">
+    <div class="docs-kicker">docs / ARCHITECTURE.md</div>
+<h1 id="架构">架构</h1>
+<p>这份文档说明 codeqc 的结构，以及为什么这么分层。 读完之后你应该能：<b>看懂一个流程为什么那样执行、知道该在哪里加新能力</b>。</p>
+<hr>
+<h2 id="1-三条设计原则">1. 三条设计原则</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>原则</th>
+<th>为什么</th>
+</tr></thead><tbody>
+<tr>
+<td><b>推理后端可插拔</b></td>
+<td>Paddle 3.x 在无 AVX2 的老 CPU 上直接崩（<code>Illegal instruction</code>）。后端必须能换</td>
+</tr>
+<tr>
+<td><b>参数驱动，不写死</b></td>
+<td>所有参数带中文 <code>label</code> + <code>help</code>，界面自动生成表单。加参数不用改前端</td>
+</tr>
+<tr>
+<td><b>失败要可观测，不能崩</b></td>
+<td>每个节点有耗时和错误码。单点故障不能让整条产线停</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="2-分层">2. 分层</h2>
+<pre><code>┌─────────────────────────────────────────────────┐
+│  界面  web/  （零依赖单页，浏览器打开）           │
+├─────────────────────────────────────────────────┤
+│  编排  engine/executor.py  YAML 流程 → 执行       │
+│        engine/worker.py    常驻运行               │
+│        engine/ui_server.py HTTP 接口              │
+├─────────────────────────────────────────────────┤
+│  能力  capabilities/  9 个单元                   │
+├─────────────────────────────────────────────────┤
+│  抽象  platform/     四接口（取图/触发/输出/推理）│
+│        inference/    OCR 推理后端                 │
+├─────────────────────────────────────────────────┤
+│  基础  config.py  路径与平台差异                  │
+└─────────────────────────────────────────────────┘</code></pre>
+<p><b>依赖只向下，不向上。</b> 能力单元不知道有没有界面，界面不知道底层是 Paddle 还是 ONNX。</p>
+<hr>
+<h2 id="3-能力单元">3. 能力单元</h2>
+<p>每个单元继承 <code>BaseCapability</code>，实现三个方法：</p>
+<pre data-lang="python"><code>def schema(self) -&gt; list[Param]:      # 参数定义（含中文 label 和 help）
+def validate(self, params) -&gt; list:   # 参数校验，返回错误列表
+def run(self, inputs, params, ctx):   # 实际执行，返回 dict</code></pre>
+<h3 id="已有的-9-个">已有的 9 个</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>单元</th>
+<th>职责</th>
+<th>关键点</th>
+</tr></thead><tbody>
+<tr>
+<td><code>camera</code></td>
+<td>取图</td>
+<td>三态状态机（正常/重连中/故障），掉线自动重连</td>
+</tr>
+<tr>
+<td><code>preprocess</code></td>
+<td>图像处理</td>
+<td>15 种操作，含光照校正；可按图像统计自动推荐</td>
+</tr>
+<tr>
+<td><code>crop</code></td>
+<td>按 ROI 裁切</td>
+<td>边界自动夹紧，超界不崩</td>
+</tr>
+<tr>
+<td><code>ocr</code></td>
+<td>文字识别</td>
+<td>字段抽取；推理后端可换</td>
+</tr>
+<tr>
+<td><code>ocv</code></td>
+<td>规则判定</td>
+<td>日期合法性、形近字容错</td>
+</tr>
+<tr>
+<td><code>code_reader</code></td>
+<td>条码解码</td>
+<td>EAN-13 / Code128 / 二维码</td>
+</tr>
+<tr>
+<td><code>io_comm</code></td>
+<td>输出信号</td>
+<td>Modbus TCP / 裸 TCP / 文件；断网退避</td>
+</tr>
+<tr>
+<td><code>record</code></td>
+<td>结果入库</td>
+<td>SQLite 双表：明细 7 天 + 小时聚合 2 年</td>
+</tr>
+<tr>
+<td><code>locate</code></td>
+<td>定位</td>
+<td><b>保留但非主路径</b> —— 实测 ROI 会切坏字符</td>
+</tr>
+</tbody></table></div>
+<h3 id="为什么-locate-不做主路径">为什么 <code>locate</code> 不做主路径</h3>
+<p>一开始的设计是「先定位、再识别」：先把喷码区域框出来，只识别那一小块，这样可以快。</p>
+<p>实测发现：ROI 稍微偏一点就会把字符切坏，反而识别不出。 真正的加速手段是 <code>det_limit_side_len=640</code>（比默认 960 快 5-19 倍），不是裁切。</p>
+<p>所以 <code>locate</code> 留着（将来配 ROI 用），但不进主流程。</p>
+<hr>
+<h2 id="4-流程定义">4. 流程定义</h2>
+<p>YAML 描述节点和连线，执行顺序自动算。</p>
+<pre data-lang="yaml"><code>name: 纸箱喷码检测
+nodes:
+  - id: cam
+    type: camera
+    params: {backend: opencv, source: 0}
+
+  - id: read
+    type: ocr
+    from: [cam.image]          # 输入来自 cam 的 image 输出
+    params: {det_limit_side_len: 640}
+
+  - id: judge
+    type: ocv
+    from: [read.text]
+    params: {rules: "date=20\\d{6}:date"}
+
+output:
+  from: judge</code></pre>
+<h3 id="端口取值规则">端口取值规则</h3>
+<p><code>from: [节点.端口]</code> 的解析：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>写法</th>
+<th>行为</th>
+</tr></thead><tbody>
+<tr>
+<td><code>from: [read.text]</code></td>
+<td>取 <code>read</code> 输出里的 <code>text</code> 键</td>
+</tr>
+<tr>
+<td><code>from: [read]</code></td>
+<td>把 <code>read</code> 的整个输出当输入</td>
+</tr>
+<tr>
+<td>上游失败或跳过</td>
+<td>该端口缺失，由 <code>optional</code> 决定是否报错</td>
+</tr>
+</tbody></table></div>
+<h3 id="执行顺序">执行顺序</h3>
+<p>不用写顺序，执行器做拓扑排序（Kahn 算法）。</p>
+<p><b>循环依赖在加载时报错</b>，不等运行时 —— 否则现场表现是「卡死」，很难查。</p>
+<h3 id="错误传播">错误传播</h3>
+<pre data-lang="yaml"><code>on_error: skip   # 默认。失败就跳过，下游拿不到数据
+on_error: stop   # 整个流程中止</code></pre>
+<p>产线上默认 <code>skip</code>：一个环节挂了不该让整条线停。</p>
+<hr>
+<h2 id="5-平台抽象四接口">5. 平台抽象：四接口</h2>
+<p>换硬件只改一层。</p>
+<div class="table-wrap"><table><thead><tr>
+<th>接口</th>
+<th>语义</th>
+<th>已有实现</th>
+</tr></thead><tbody>
+<tr>
+<td><code>CaptureBackend</code></td>
+<td>取图（同步 <code>grab</code> + 异步 <code>on_frame</code>）</td>
+<td>simulator / opencv</td>
+</tr>
+<tr>
+<td><code>TriggerBackend</code></td>
+<td>等触发（<code>wait</code> 返回 True 才检测）</td>
+<td>timer / manual / file / <b>modbus 线圈</b></td>
+</tr>
+<tr>
+<td><code>OutputBackend</code></td>
+<td>输出（<code>set(channel, value)</code>）</td>
+<td>modbus / tcp / file</td>
+</tr>
+<tr>
+<td><code>InferenceBackend</code></td>
+<td>OCR 推理（<code>detect</code> + <code>recognize</code>）</td>
+<td>paddle / onnx / null</td>
+</tr>
+</tbody></table></div>
+<h3 id="触发为什么要单独抽出来">触发为什么要单独抽出来</h3>
+<p><b>没有触发就只能连续跑，连续跑必然同时出现「重复计数」和「漏检」。</b></p>
+<p>实测：连续模式 2 秒内检测了 3921 次同一个产品。 产线上一个产品在视野里停 1.5 秒，就会被算成几百件。</p>
+<p><code>ModbusCoilTrigger</code> 的关键细节：</p>
+<ul>
+<li><b>只认上升沿</b>（0→1），线圈一直保持 1 时不重复触发</li>
+<li><b>去抖语义</b>：不是「一段时间内只触发一次」，而是「两次上升沿间隔 ≥ debounce」</li>
+</ul>
+<p>（抖动产生的上升沿间隔极短，自然被滤掉；真正的第二个产品间隔够长，正常触发）</p>
+<ul>
+<li><b>超时告警</b>：多久没触发就报警，防光电开关坏了无限等</li>
+</ul>
+<h3 id="为什么不定义通用张量推理接口">为什么不定义「通用张量推理」接口</h3>
+<p>PP-OCR 是两段式（检测 + 识别），中间还有 DB 后处理、CTC 解码、方向分类。 把这些拆进通用张量接口，会得到一个谁也看不懂的东西。</p>
+<p>所以接口定成 OCR 语义（<code>detect</code> / <code>recognize</code>），换后端只实现这两个。</p>
+<hr>
+<h2 id="6-常驻运行">6. 常驻运行</h2>
+<p><code>Worker</code> 是产线的运行形态。</p>
+<pre><code>启动 → 加载流程 → 加载模型（只加载一次，约 3 秒）
+  ↓
+循环：等触发 → 取图 → 执行流程 → 输出 → 记统计
+  ↓
+SIGTERM → 等当前帧处理完 → 退出</code></pre>
+<h3 id="为什么必须常驻">为什么必须常驻</h3>
+<p>模型加载成本：首次 2846ms，每个新实例仍要 720ms。 命令行模式每次运行都重建实例，<b>每次白扔 766ms</b>。</p>
+<p>实测对比：每次新建 1693ms vs 复用实例 910ms。</p>
+<h3 id="三种模式">三种模式</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>模式</th>
+<th>行为</th>
+<th>用在哪</th>
+</tr></thead><tbody>
+<tr>
+<td><code>free_running</code></td>
+<td>不停跑</td>
+<td>调试、录像回放</td>
+</tr>
+<tr>
+<td><b><code>triggered</code></b></td>
+<td>等触发，一次一帧</td>
+<td><b>产线标准</b></td>
+</tr>
+<tr>
+<td><code>single_shot</code></td>
+<td>调一次跑一帧</td>
+<td>调试</td>
+</tr>
+</tbody></table></div>
+<h3 id="自动暂停只对真故障">自动暂停只对真故障</h3>
+<p>连续失败多少次会暂停，判据是错误码白名单：</p>
+<pre data-lang="python"><code>FATAL_CODES = {"E_CAM_NO_SOURCE", "E_CAM_OPEN_FAILED", "E_CAM_NO_FRAME", ...}</code></pre>
+<p><b>判 NG 不算故障。</b> 产线上大量产品不合格是正常的，设备不该因此停。</p>
+<p>这条是踩出来的：第一版只看「连续失败次数」，结果产线开机时「还没产品过来」被算成失败， 十次一到就自动暂停，操作工以为设备坏了。</p>
+<hr>
+<h2 id="7-数据存储">7. 数据存储</h2>
+<p>两个表，不是一张。</p>
+<div class="table-wrap"><table><thead><tr>
+<th>表</th>
+<th>内容</th>
+<th>保留</th>
+</tr></thead><tbody>
+<tr>
+<td><code>judge_log</code></td>
+<td>每条结果明细</td>
+<td>7 天（滚动删）</td>
+</tr>
+<tr>
+<td><code>stat_hourly</code></td>
+<td>按小时聚合</td>
+<td>2 年（一年才 8760 行）</td>
+</tr>
+</tbody></table></div>
+<p><b>为什么分层</b>：按 68 件/分钟算，三班倒一天 10 万条，一年 2000-3000 万条。 每条存 200 字节文本 ≈ 一年 5 GB，工控机 eMMC 只有 32-64 GB，<b>必然爆盘</b>。</p>
+<p>明细删了，趋势还在 —— 这是分层保留的价值。</p>
+<h3 id="写库不会阻断检测">写库不会阻断检测</h3>
+<p>攒批写入（默认 20 条或 1 秒落盘），写失败只记日志。 磁盘满、库损坏时产线不能停。</p>
+<p>代价：断电最多丢 1 秒数据（约 1 件）。</p>
+<hr>
+<h2 id="8-运维独立进程">8. 运维（独立进程）</h2>
+<p><code>agent/</code> 是一个<b>独立于主程序的系统服务</b>，主程序崩溃它仍存活。</p>
+<div class="table-wrap"><table><thead><tr>
+<th>能力</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>原子升级</td>
+<td>新版本解压到临时目录 → 校验 → 原子切换 → 失败自动回滚</td>
+</tr>
+<tr>
+<td>断电恢复</td>
+<td>三个阶段（升级中/切换后/运行中）断电均能恢复</td>
+</tr>
+<tr>
+<td>遥测</td>
+<td>只上报运行指标，<b>不含图像和识别文本</b></td>
+</tr>
+<tr>
+<td>远程命令</td>
+<td>重启应用、重载配置、收集诊断包</td>
+</tr>
+</tbody></table></div>
+<p><b>只监听 <code>127.0.0.1</code></b>，不对外暴露。</p>
+<p>界面服务是另一个进程（监听 <code>0.0.0.0</code> 让局域网能看），两者故意分开：</p>
+<div class="table-wrap"><table><thead><tr>
+<th></th>
+<th>界面服务</th>
+<th>运维 Agent</th>
+</tr></thead><tbody>
+<tr>
+<td>谁能访问</td>
+<td>局域网</td>
+<td>只有本机</td>
+</tr>
+<tr>
+<td>能做什么</td>
+<td>看状态、暂停、重载</td>
+<td>升级、重启、任意命令</td>
+</tr>
+</tbody></table></div>
+<p>混在一起会导致：要么界面打不开，要么把 Agent 暴露给整个车间。</p>
+<hr>
+<h2 id="9-目录">9. 目录</h2>
+<pre><code>src/codeqc/
+├── capabilities/   能力单元（9 个）
+├── engine/         编排 + 常驻运行 + 界面服务
+├── platform/       四接口抽象
+├── inference/      推理后端
+├── agent/          运维（独立进程）
+├── cli.py          命令行
+└── config.py       路径与平台差异</code></pre>
+<hr>
+<h2 id="10-加一个新能力单元">10. 加一个新能力单元</h2>
+<ol>
+<li>在 <code>capabilities/</code> 建文件，继承 <code>BaseCapability</code></li>
+<li>实现 <code>schema()</code>（每个参数要有 <code>label</code> + <code>help</code>）</li>
+<li>实现 <code>run()</code></li>
+<li>在 <code>engine/executor.py</code> 的 <code>REGISTRY</code> 注册</li>
+<li>写测试</li>
+</ol>
+<p><b>不用写界面代码</b> —— 参数表单会自动生成。</p>
+<p>详见 <a href="https://github.com/McKayDai-MKD/codeqc/blob/main/CONTRIBUTING.md"><code>CONTRIBUTING.md</code></a>。</p>
+  </article>
+</div>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+
+
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.side-toc a'));
+  if (!links.length) return;
+  var targets = links.map(function (a) {
+    return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function sync() {
+    ticking = false;
+    var line = 120, cur = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].getBoundingClientRect().top <= line) cur = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
+
+  // 手机上目录会占满一屏，默认收起，点标题展开
+  var side = document.querySelector('.docs-side');
+  var title = document.querySelector('.side-title');
+  if (side && title && window.matchMedia('(max-width: 900px)').matches) {
+    side.setAttribute('data-open', '0');
+    title.addEventListener('click', function () {
+      side.setAttribute('data-open', side.getAttribute('data-open') === '0' ? '1' : '0');
+    });
+  }
+})();
+</script>
+</body>
+</html>

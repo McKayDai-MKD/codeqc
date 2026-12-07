@@ -1,0 +1,114 @@
+/* 文档站样式：在官网视觉系统上做减法，正文优先 */
+.docs-wrap {
+  max-width: 1180px; margin: 0 auto; padding: 32px var(--gap) 64px;
+  display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 40px;
+  position: relative; z-index: 1;
+}
+
+/* 左侧目录 */
+.docs-side { position: sticky; top: calc(var(--header-h) + 24px); align-self: start; }
+.side-title {
+  font-family: var(--mono); font-size: 10.5px; color: var(--c-faint);
+  letter-spacing: .08em; text-transform: uppercase; margin-bottom: 10px;
+}
+.side-toc { margin: 0; padding: 0; list-style: none; border-left: 1px solid var(--c-line); }
+.side-toc li { margin: 0; }
+.side-toc a {
+  display: block; padding: 4px 0 4px 12px; font-size: 12.5px;
+  color: var(--c-dim); text-decoration: none; border-left: 2px solid transparent;
+  margin-left: -1px; line-height: 1.5;
+}
+.side-toc a:hover { color: var(--c-text); border-left-color: var(--c-line2); }
+.side-toc a.on { color: var(--c-signal); border-left-color: var(--c-signal); }
+.side-toc a.d2 { padding-left: 12px; }
+.side-toc a.d3 { padding-left: 22px; font-size: 12px; color: var(--c-faint); }
+.side-toc a.d4 { padding-left: 30px; font-size: 11.5px; color: var(--c-faint); }
+
+/* 正文 */
+.docs-kicker {
+  font-family: var(--mono); font-size: 11px; color: var(--c-signal);
+  letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px;
+}
+.docs-body { min-width: 0; max-width: 76ch; }
+.docs-body h1 {
+  font-size: clamp(24px, 3.2vw, 34px); margin: 0 0 22px;
+  letter-spacing: -.02em; line-height: 1.25;
+}
+.docs-body h2 {
+  font-size: 20px; margin: 40px 0 14px; padding-top: 18px;
+  border-top: 1px solid var(--c-line);
+}
+.docs-body h3 { font-size: 16px; margin: 26px 0 10px; color: var(--c-text); }
+.docs-body h4 { font-size: 14px; margin: 20px 0 8px; color: var(--c-dim); }
+.docs-body p { margin: 12px 0; color: var(--c-dim); line-height: 1.8; }
+.docs-body b { color: var(--c-text); }
+.docs-body ul, .docs-body ol { margin: 12px 0; padding-left: 22px; color: var(--c-dim); }
+.docs-body li { margin: 6px 0; line-height: 1.75; }
+.docs-body code {
+  font-size: 12.5px; background: var(--c-panel2); border: 1px solid var(--c-line);
+  border-radius: 3px; padding: 1px 5px; color: var(--c-signal);
+}
+.docs-body pre {
+  margin: 16px 0; padding: 14px 16px; overflow-x: auto;
+  background: var(--c-void); border: 1px solid var(--c-line); border-radius: 5px;
+  font-size: 12.5px; line-height: 1.75;
+}
+.docs-body pre code { background: none; border: none; padding: 0; color: var(--c-dim); }
+.docs-body blockquote {
+  margin: 16px 0; padding: 10px 16px;
+  border-left: 2px solid var(--c-signal);
+  background: rgba(61,220,151,.04); color: var(--c-dim);
+}
+.docs-body blockquote p { margin: 0; }
+.docs-body hr { margin: 32px 0; border: none; border-top: 1px solid var(--c-line); }
+.docs-body .table-wrap { overflow-x: auto; margin: 16px 0; border: 1px solid var(--c-line); border-radius: 5px; }
+.docs-body table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 460px; }
+.docs-body th {
+  text-align: left; padding: 9px 12px; background: var(--c-panel2);
+  font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--c-faint);
+  border-bottom: 1px solid var(--c-line2);
+}
+.docs-body td { padding: 9px 12px; border-bottom: 1px solid var(--c-line); color: var(--c-dim); }
+.docs-body tr:last-child td { border-bottom: none; }
+.docs-body a { color: var(--c-info); }
+
+@media (max-width: 900px) {
+  .docs-wrap { grid-template-columns: 1fr; gap: 18px; }
+  .docs-side { position: static; }
+
+  /* ★ 手机上目录会占满一屏，正文被挤到看不见的地方。
+     收成一行可折叠：默认只显示"本页目录 ▾"，点了才展开。 */
+  .side-title {
+    cursor: pointer; user-select: none; margin-bottom: 0;
+    display: flex; align-items: center; gap: 6px;
+    padding: 8px 0; border-bottom: 1px solid var(--c-line);
+  }
+  .side-title::after {
+    content: "▾"; margin-left: auto; font-size: 12px;
+    transition: transform .15s;
+  }
+  .docs-side[data-open="0"] .side-title::after { transform: rotate(-90deg); }
+  .docs-side[data-open="0"] .side-toc { display: none; }
+
+  .side-toc {
+    columns: 2; column-gap: 16px;
+    border-left: none; padding-top: 8px;
+  }
+  .side-toc a { border-left: none; padding-left: 0; }
+}
+@media (max-width: 560px) {
+  .side-toc { columns: 1; }
+}
+
+/* 文档首页卡片 */
+.docs-home { padding: 56px 0 72px; position: relative; z-index: 1; }
+.doc-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1px; background: var(--c-line); border: 1px solid var(--c-line); border-radius: 5px; overflow: hidden; }
+.doc-card {
+  display: block; padding: 22px 20px; background: var(--c-panel);
+  text-decoration: none; transition: background .14s;
+}
+.doc-card:hover { background: var(--c-panel2); text-decoration: none; }
+.dc-k { font-family: var(--mono); font-size: 10.5px; color: var(--c-faint); margin-bottom: 8px; }
+.dc-t { font-size: 17px; font-weight: 650; color: var(--c-text); margin-bottom: 6px; }
+.dc-d { font-size: 13px; color: var(--c-dim); line-height: 1.6; }
+@media (max-width: 700px) { .doc-cards { grid-template-columns: 1fr; } }

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文档 · codeqc</title>
+<meta name="description" content="codeqc 文档：架构、板型移植、界面设计、能力缺口">
+<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">文档</span>
+    </div>
+    <nav class="nav">
+      <a href="/">首页</a>
+      <a href="ARCHITECTURE">架构</a>
+      <a href="PORTING">板型移植</a>
+      <a href="UI-DESIGN">界面设计</a>
+      <a href="CAPABILITY-GAPS">能力缺口</a>
+    </nav>
+  </div>
+</header>
+
+<main class="docs-home">
+  <div class="wrap">
+    <span class="sec-kicker">Documentation</span>
+    <h1 style="margin:12px 0 10px">四份文档，说清这套东西</h1>
+    <p style="color:var(--c-dim);max-width:56ch;margin:0 0 32px">
+      不重复 README 的内容。这里是「为什么这么设计」和「哪里还不行」。
+      最后一份是缺陷清单 —— 建议先看它。
+    </p>
+    <div class="doc-cards">
+      <a class="doc-card" href="ARCHITECTURE">
+        <div class="dc-k">ARCHITECTURE.md</div>
+        <div class="dc-t">架构</div>
+        <div class="dc-d">三层结构、四接口、为什么这么分</div>
+      </a>
+      <a class="doc-card" href="PORTING">
+        <div class="dc-k">PORTING.md</div>
+        <div class="dc-t">板型移植</div>
+        <div class="dc-d">换一块板子要改什么，六个障碍按难度排</div>
+      </a>
+      <a class="doc-card" href="UI-DESIGN">
+        <div class="dc-k">UI-DESIGN.md</div>
+        <div class="dc-t">界面设计</div>
+        <div class="dc-d">三类使用者、防错设计、为什么只有三个按钮</div>
+      </a>
+      <a class="doc-card" href="CAPABILITY-GAPS">
+        <div class="dc-k">CAPABILITY-GAPS.md</div>
+        <div class="dc-t">能力缺口</div>
+        <div class="dc-d">**做不到什么**，以及为什么还没做</div>
+      </a>
+    </div>
+  </div>
+</main>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.side-toc a'));
+  if (!links.length) return;
+  var targets = links.map(function (a) {
+    return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function sync() {
+    ticking = false;
+    var line = 120, cur = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].getBoundingClientRect().top <= line) cur = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
+
+  // 手机上目录会占满一屏，默认收起，点标题展开
+  var side = document.querySelector('.docs-side');
+  var title = document.querySelector('.side-title');
+  if (side && title && window.matchMedia('(max-width: 900px)').matches) {
+    side.setAttribute('data-open', '0');
+    title.addEventListener('click', function () {
+      side.setAttribute('data-open', side.getAttribute('data-open') === '0' ? '1' : '0');
+    });
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>界面设计 · codeqc 文档</title>
+<meta name="description" content="三类使用者、防错设计、为什么只有三个按钮">
+<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">文档</span>
+    </div>
+    <nav class="nav">
+      <a href="/">首页</a>
+      <a href="ARCHITECTURE">架构</a>
+      <a href="PORTING">板型移植</a>
+      <a href="UI-DESIGN" class="on">界面设计</a>
+      <a href="CAPABILITY-GAPS">能力缺口</a>
+    </nav>
+  </div>
+</header>
+
+<div class="docs-wrap">
+  <aside class="docs-side">
+    <div class="side-title">本页目录</div>
+    <ul class="side-toc">
+      <li><a href="#1-三类使用者三个界面" class="d2">1. 三类使用者，三个界面</a></li>
+      <li><a href="#为什么必须分开" class="d3">为什么必须分开</a></li>
+      <li><a href="#2-技术选型纯本地网页" class="d2">2. 技术选型：纯本地网页</a></li>
+      <li><a href="#为什么轮询而不是-websocket" class="d3">为什么轮询而不是 WebSocket</a></li>
+      <li><a href="#3-主界面操作工" class="d2">3. 主界面（操作工）</a></li>
+      <li><a href="#布局" class="d3">布局</a></li>
+      <li><a href="#关键设计判定块占-13-屏幕" class="d3">关键设计：判定块占 1/3 屏幕</a></li>
+      <li><a href="#只给三个按钮" class="d3">只给三个按钮</a></li>
+      <li><a href="#4-ng-状态不能只变红" class="d2">4. NG 状态：不能只变红</a></li>
+      <li><a href="#5-三处防错设计" class="d2">5. 三处防错设计</a></li>
+      <li><a href="#①-连续-ng-告警" class="d3">① 连续 NG 告警</a></li>
+      <li><a href="#②-判定可回溯" class="d3">② 判定可回溯</a></li>
+      <li><a href="#③-一键恢复" class="d3">③ 一键恢复</a></li>
+      <li><a href="#6-切换产品最容易出事的一步" class="d2">6. 切换产品：最容易出事的一步</a></li>
+      <li><a href="#第-3-步是最容易漏的" class="d3">第 3 步是最容易漏的</a></li>
+      <li><a href="#7-工程师界面参数从-schema-自动生成" class="d2">7. 工程师界面：参数从 schema 自动生成</a></li>
+      <li><a href="#8-安全边界关键别搞错" class="d2">8. 安全边界（关键，别搞错）</a></li>
+      <li><a href="#9-现场约束的落实" class="d2">9. 现场约束的落实</a></li>
+      <li><a href="#10-还没做的诚实清单" class="d2">10. 还没做的（诚实清单）</a></li>
+      <li><a href="#11-文件清单" class="d2">11. 文件清单</a></li>
+    </ul>
+  </aside>
+
+  <article class="docs-body">
+    <div class="docs-kicker">docs / UI-DESIGN.md</div>
+<h1 id="ui-设计说明">UI 设计说明</h1>
+<blockquote>版本 v0.1 ｜ 2026-12-07 原则：<b>给产线操作工用，不是给工程师用。</b> 这条决定了所有取舍。</blockquote>
+<hr>
+<h2 id="1-三类使用者三个界面">1. 三类使用者，三个界面</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>界面</th>
+<th>谁</th>
+<th>密码</th>
+<th>用多久</th>
+</tr></thead><tbody>
+<tr>
+<td><b>主界面</b></td>
+<td>操作工</td>
+<td>无</td>
+<td>一整天盯着</td>
+</tr>
+<tr>
+<td><b>统计界面</b></td>
+<td>班组长</td>
+<td>简单</td>
+<td>每天看几眼</td>
+</tr>
+<tr>
+<td><b>工程师界面</b></td>
+<td>你</td>
+<td>独立</td>
+<td>装机时用</td>
+</tr>
+</tbody></table></div>
+<h3 id="为什么必须分开">为什么必须分开</h3>
+<p>操作工要「字大、少、醒目」，工程师要「参数全、信息密」。同一屏放不下。</p>
+<p><b>同类产品的问题就在这</b>：它把所有参数摊在同一层，操作工点错一次就停产。</p>
+<hr>
+<h2 id="2-技术选型纯本地网页">2. 技术选型：纯本地网页</h2>
+<p><b>单页 HTML + 原生 JS，无构建步骤，无框架。</b></p>
+<div class="table-wrap"><table><thead><tr>
+<th>选它的理由</th>
+<th>具体好处</th>
+</tr></thead><tbody>
+<tr>
+<td>零安装</td>
+<td>客户不用装任何东西，浏览器打开 <code>127.0.0.1:8080</code></td>
+</tr>
+<tr>
+<td>免编译</td>
+<td>换板子不用重新打包界面（Qt 要为每块板子编译）</td>
+</tr>
+<tr>
+<td>手机能看</td>
+<td>班组长巡检扫码打开</td>
+</tr>
+<tr>
+<td>数据不出厂</td>
+<td>全本地，符合客户隐私要求</td>
+</tr>
+</tbody></table></div>
+<p><b>不选桌面程序</b>：Qt 要处理 ARM/x86 两套构建，且要装依赖。产线环境装依赖是噩梦。</p>
+<h3 id="为什么轮询而不是-websocket">为什么轮询而不是 WebSocket</h3>
+<p>500ms 轮询。</p>
+<p>产线对界面实时性要求是<b>秒级</b>，不是毫秒级。而轮询的断线恢复逻辑几乎为零 —— 下一次请求自己就恢复了。WebSocket 要处理重连、心跳、半开连接，收益不值。</p>
+<hr>
+<h2 id="3-主界面操作工">3. 主界面（操作工）</h2>
+<h3 id="布局">布局</h3>
+<pre><code>┌──────────────────────────────────────────────┐
+│ 默客戴 MKD  配方：湿巾-大箱  09:20  ● 运行中  │  顶栏 48px
+├────────────────────────┬─────────────────────┤
+│                        │  本班产量  不合格    │
+│                        │   1,284      7      │
+│         OK             │ ─────────────────   │
+│        合格            │ 合格率      99.5%   │
+│   第 1,284 件·904ms    │ 平均耗时    904ms   │
+│                        │ 节拍      68 件/分  │
+│       （占 1/3 屏）     │ 触发源     PLC 线圈  │
+├────────────────────────┴─────────────────────┤
+│ 最近判定（滚动列表）                          │
+├──────────────────────────────────────────────┤
+│  切换产品    │   暂停/继续   │  设备设置      │  64px 高
+└──────────────────────────────────────────────┘</code></pre>
+<h3 id="关键设计判定块占-13-屏幕">关键设计：判定块占 1/3 屏幕</h3>
+<p><b>理由：5 米外就能看出这台机器在不在正常干活。</b></p>
+<p>这是产线视觉的第一需求 —— 班长从办公室门口看一眼就知道要不要过去。</p>
+<p>所以 <code>OK</code> 用 <code>clamp(48px, 12vw, 96px)</code> 的字号，绿底白字；<code>NG</code> 红底白字。</p>
+<h3 id="只给三个按钮">只给三个按钮</h3>
+<p>操作工在产线上只有三个动作。多一个都是负担。</p>
+<div class="table-wrap"><table><thead><tr>
+<th>按钮</th>
+<th>干什么</th>
+</tr></thead><tbody>
+<tr>
+<td>切换产品</td>
+<td>换批次</td>
+</tr>
+<tr>
+<td>暂停/继续</td>
+<td>停机/恢复</td>
+</tr>
+<tr>
+<td>设备设置</td>
+<td>需要密码，进工程师界面</td>
+</tr>
+</tbody></table></div>
+<p>按钮 64px 高（要求 ≥60），戴手套也能按。</p>
+<hr>
+<h2 id="4-ng-状态不能只变红">4. NG 状态：不能只变红</h2>
+<p>必须告诉操作工<b>哪里错了</b>：</p>
+<pre><code>识别到：2026102 1
+应该像：20261021
+· 日期缺了一位数字
+· 其他字段都正常（2/3）</code></pre>
+<p><b>理由</b>：操作工看到红色只会觉得"设备又不准了"。看到具体问题才会去叫修喷码机。</p>
+<hr>
+<h2 id="5-三处防错设计">5. 三处防错设计</h2>
+<h3 id="①-连续-ng-告警">① 连续 NG 告警</h3>
+<p>连续 5 件同类 NG 时，提示「可能是设备问题」。</p>
+<p><b>为什么</b>：喷头堵了会连续打错。不提示的话，操作工会一直剔产品，剔到手软才发现是喷码机坏了。</p>
+<blockquote>状态：UI 提示文案已备好，<b>但连续判定需后端提供</b>（当前 <code>stats</code> 只累计总数，没有"连续同类"计数）。待补。</blockquote>
+<h3 id="②-判定可回溯">② 判定可回溯</h3>
+<p>点判定块 → 看原图和大框。</p>
+<p><b>为什么</b>：操作工说"这个明明是对的"时，要能当场看图对质。 否则他只会认为设备不准，从此不再相信它。</p>
+<blockquote>状态：<b>未实现</b>。需要保存最近 N 帧的原图（内存或磁盘），这涉及隐私和存储，要先想清楚。</blockquote>
+<h3 id="③-一键恢复">③ 一键恢复</h3>
+<p>误触「暂停」后，屏幕中间必须有大按钮「继续」。</p>
+<p><b>为什么</b>：停产 1 分钟就是钱。<b>不能让操作工找不到恢复按钮。</b></p>
+<blockquote>状态：已实现。暂停后「暂停」按钮直接变成绿色「继续检测」。</blockquote>
+<hr>
+<h2 id="6-切换产品最容易出事的一步">6. 切换产品：最容易出事的一步</h2>
+<pre><code>1. 点「切换产品」→ 产品卡片（图+名字，不用下拉框）
+2. 点目标产品 → 需要点两次确认（第二次变橙色）
+3. 在途保护 → 提示「还有 N 件在产线上」
+4. 就绪 → 通知 PLC，恢复触发</code></pre>
+<h3 id="第-3-步是最容易漏的">第 3 步是最容易漏的</h3>
+<p>产线上还挂着 3 个上一款产品，你一切换，新规则立刻生效，这 3 件会被误判成 NG 全剔掉。</p>
+<p>同类产品的 <code>setSwitchProjectDelay</code> 就是干这个的。</p>
+<blockquote><b>状态：部分实现。</b> UI 已提示在途风险，但： - 后端没有热切换流程的接口（Worker 绑定启动时的路径） - 「在途件数」现在无法准确计算（需要产线速度 + 相机到剔除位距离） <b>UI 里明确告知用户「需要重启」，不假装成功 —— 假成功比没功能更糟。</b></blockquote>
+<hr>
+<h2 id="7-工程师界面参数从-schema-自动生成">7. 工程师界面：参数从 schema 自动生成</h2>
+<p>这是整个 UI 里<b>唯一有技术含量的设计</b>。</p>
+<p><code>base.py</code> 里每个 <code>Param</code> 都有 <code>label</code>（中文名）和 <code>help</code>（人话说明）：</p>
+<pre data-lang="python"><code>Param("det_limit_side_len", "number", 640, 320, 2560, 32, "px",
+      label="检测输入长边",
+      help="OCR 检测时把图缩到长边不超过此值。这是最重要的速度参数："
+           "640 比默认 960 快 5–19 倍且准确率不降。字特别小时才调大到 960")</code></pre>
+<p>前端直接渲染成：</p>
+<pre><code>检测输入长边                    det_limit_side_len
+OCR 检测时把图缩到长边不超过此值。这是最重要的速度参数：
+640 比默认 960 快 5–19 倍且准确率不降。字特别小时才调大到 960
+[ 640 ] px</code></pre>
+<p><b>收益：加一个新参数，只需在能力单元里写一行，界面自动出现。不用改前端。</b></p>
+<p><b>这也是我们比同类产品强的地方</b> —— 同类产品的参数 ID 是 <code>SiePLCConnectRack</code> 这种， 操作工根本不知道填什么。我们有 <code>label</code> 和 <code>help</code>。</p>
+<hr>
+<h2 id="8-安全边界关键别搞错">8. 安全边界（关键，别搞错）</h2>
+<p><b>UI 服务和 Agent 是两个服务，故意分开：</b></p>
+<div class="table-wrap"><table><thead><tr>
+<th></th>
+<th>UI 服务</th>
+<th>Agent</th>
+</tr></thead><tbody>
+<tr>
+<td>监听</td>
+<td><code>0.0.0.0:8080</code></td>
+<td><code>127.0.0.1:8770</code></td>
+</tr>
+<tr>
+<td>谁能访问</td>
+<td>局域网任何人</td>
+<td>只有本机</td>
+</tr>
+<tr>
+<td>能做什么</td>
+<td>看状态、暂停、重载流程</td>
+<td>升级、重启、任意命令</td>
+</tr>
+</tbody></table></div>
+<p><b>为什么分开</b>：UI 要在局域网里打开（班组长用手机看）， Agent 必须锁本机（第一版包无签名）。</p>
+<p><b>如果把两者混在一起</b>：要么 UI 打不开，要么把 Agent 暴露给整个车间。</p>
+<p>已验证：UI 的 <code>/api/upgrade</code>、<code>/api/reboot</code>、<code>/api/exec</code> 全部返回 404。</p>
+<hr>
+<h2 id="9-现场约束的落实">9. 现场约束的落实</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>约束</th>
+<th>落实</th>
+</tr></thead><tbody>
+<tr>
+<td>手指有油戴手套</td>
+<td>按钮 64px 高，间距 12px</td>
+</tr>
+<tr>
+<td>屏幕可能只有 7 寸</td>
+<td><code>@media (max-width:760px)</code> 单列布局</td>
+</tr>
+<tr>
+<td>屏幕可能很矮</td>
+<td><code>@media (max-height:520px)</code> 隐藏事件流，优先保证判定块和按钮</td>
+</tr>
+<tr>
+<td>不能长按选中</td>
+<td><code>user-select: none</code></td>
+</tr>
+<tr>
+<td>不能双击缩放</td>
+<td><code>maximum-scale=1</code></td>
+</tr>
+<tr>
+<td>不用下拉框选产品</td>
+<td>产品用卡片，一点就中</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="10-还没做的诚实清单">10. 还没做的（诚实清单）</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>没做</th>
+<th>为什么</th>
+<th>依赖</th>
+</tr></thead><tbody>
+<tr>
+<td>统计界面</td>
+<td>没有数据源</td>
+<td><code>record</code>（结果入库）未做</td>
+</tr>
+<tr>
+<td>在途产品保护</td>
+<td>不知道产线速度</td>
+<td><b>需客户信息</b></td>
+</tr>
+<tr>
+<td>判定可回溯（看原图）</td>
+<td>涉及隐私与存储</td>
+<td>要定策略</td>
+</tr>
+<tr>
+<td>热切换配方</td>
+<td>Worker 绑定启动路径</td>
+<td>需重构 + 在途保护</td>
+</tr>
+<tr>
+<td>连续同类 NG 告警</td>
+<td>后端没有连续计数</td>
+<td>小改动</td>
+</tr>
+<tr>
+<td>真正的密码校验</td>
+<td>现在是前端 prompt</td>
+<td>要后端配合</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="11-文件清单">11. 文件清单</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>文件</th>
+<th>行数</th>
+<th>内容</th>
+</tr></thead><tbody>
+<tr>
+<td><code>web/index.html</code></td>
+<td>约 110</td>
+<td>页面结构</td>
+</tr>
+<tr>
+<td><code>web/app.css</code></td>
+<td>约 400</td>
+<td>样式（含两档响应式）</td>
+</tr>
+<tr>
+<td><code>web/app.js</code></td>
+<td>约 380</td>
+<td>轮询、渲染、弹层、表单生成</td>
+</tr>
+<tr>
+<td><code>src/codeqc/engine/ui_server.py</code></td>
+<td>约 280</td>
+<td>HTTP 服务 + 7 个接口</td>
+</tr>
+<tr>
+<td><code>tests/test_ui.py</code></td>
+<td>约 250</td>
+<td>41 项测试</td>
+</tr>
+</tbody></table></div>
+<hr>
+<p><i>本文档随 UI 迭代更新。</i></p>
+  </article>
+</div>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+
+
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.side-toc a'));
+  if (!links.length) return;
+  var targets = links.map(function (a) {
+    return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function sync() {
+    ticking = false;
+    var line = 120, cur = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].getBoundingClientRect().top <= line) cur = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
+
+  // 手机上目录会占满一屏，默认收起，点标题展开
+  var side = document.querySelector('.docs-side');
+  var title = document.querySelector('.side-title');
+  if (side && title && window.matchMedia('(max-width: 900px)').matches) {
+    side.setAttribute('data-open', '0');
+    title.addEventListener('click', function () {
+      side.setAttribute('data-open', side.getAttribute('data-open') === '0' ? '1' : '0');
+    });
+  }
+})();
+</script>
+</body>
+</html>
