@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>板型移植 · codeqc 文档</title>
+<meta name="description" content="换一块板子要改什么，六个障碍按难度排">
+<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">文档</span>
+    </div>
+    <nav class="nav">
+      <a href="/">首页</a>
+      <a href="DIFFICULTIES">四个难点</a>
+      <a href="ARCHITECTURE">架构</a>
+      <a href="PORTING" class="on">板型移植</a>
+      <a href="UI-DESIGN">界面设计</a>
+      <a href="CAPABILITY-GAPS">能力缺口</a>
+    </nav>
+  </div>
+</header>
+
+<div class="docs-wrap">
+  <aside class="docs-side">
+    <div class="side-title">本页目录</div>
+    <ul class="side-toc">
+      <li><a href="#1-一块板子需要提供四样东西" class="d2">1. 一块板子需要提供四样东西</a></li>
+      <li><a href="#2-最小移植步骤" class="d2">2. 最小移植步骤</a></li>
+      <li><a href="#步骤-1确认板子的基本情况" class="d3">步骤 1：确认板子的基本情况</a></li>
+      <li><a href="#步骤-2装基础依赖" class="d3">步骤 2：装基础依赖</a></li>
+      <li><a href="#步骤-3实现四个后端" class="d3">步骤 3：实现四个后端</a></li>
+      <li><a href="#步骤-4组装成-platform" class="d3">步骤 4：组装成 Platform</a></li>
+      <li><a href="#步骤-5跑起来" class="d3">步骤 5：跑起来</a></li>
+      <li><a href="#3-已知的移植障碍按难度排" class="d2">3. 已知的移植障碍（按难度排）</a></li>
+      <li><a href="#4-现在做不到的事诚实清单" class="d2">4. 现在做不到的事（诚实清单）</a></li>
+      <li><a href="#5-抽象层目前的一个隐患" class="d2">5. 抽象层目前的一个隐患</a></li>
+      <li><a href="#6-为什么现在还是纸面标准" class="d2">6. 为什么现在还是「纸面标准」</a></li>
+    </ul>
+  </aside>
+
+  <article class="docs-body">
+    <div class="docs-kicker">docs / PORTING.md</div>
+<h1 id="板型移植指南">板型移植指南</h1>
+<blockquote>版本 v0.1 ｜ 2026-12-07 <b>目的</b>：让别人拿一块新板子，能照着这份文档把它跑起来。 <b>前提诚实说明</b>：这份文档描述的抽象层，目前<b>只在一个平台（x86 + Ubuntu）上验证过</b>。 接口形状很可能在接第二块板子时被推翻。这是已知风险，不藏着。</blockquote>
+<hr>
+<h2 id="1-一块板子需要提供四样东西">1. 一块板子需要提供四样东西</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>接口</th>
+<th>做什么</th>
+<th>现在有几个实现</th>
+</tr></thead><tbody>
+<tr>
+<td><code>CaptureBackend</code></td>
+<td>取图（同步 grab 或异步推帧）</td>
+<td>simulator / opencv（gige 未实现）</td>
+</tr>
+<tr>
+<td><code>TriggerBackend</code></td>
+<td>等产品到位的信号</td>
+<td>timer / manual / file / <b>modbus</b></td>
+</tr>
+<tr>
+<td><code>OutputBackend</code></td>
+<td>给 PLC 或继电器信号</td>
+<td>modbus / tcp / file</td>
+</tr>
+<tr>
+<td><code>InferenceBackend</code></td>
+<td>模型推理</td>
+<td>只有 Paddle CPU</td>
+</tr>
+</tbody></table></div>
+<p><b>四个都填上，这套东西就能跑。</b> 填不全也能跑，<code>Platform.missing()</code> 会告诉你缺什么。</p>
+<hr>
+<h2 id="2-最小移植步骤">2. 最小移植步骤</h2>
+<h3 id="步骤-1确认板子的基本情况">步骤 1：确认板子的基本情况</h3>
+<pre data-lang="python"><code>import platform
+print(platform.machine())      # aarch64 / x86_64
+print(platform.system())       # Linux</code></pre>
+<h3 id="步骤-2装基础依赖">步骤 2：装基础依赖</h3>
+<pre data-lang="bash"><code># 系统依赖
+sudo apt install -y python3-opencv libzbar0
+
+# Python 依赖
+pip install opencv-python pyyaml numpy pyzbar
+
+# OCR（可选，先跑通其他再说）
+pip install paddlepaddle==2.6.2 paddleocr</code></pre>
+<p><b>注意 Paddle 的坑</b>：3.x 在无 AVX2 的 CPU 上会 <code>Illegal instruction</code>。 ARM 板子上 Paddle 通常装不了，需要用 ONNX Runtime 或板子厂商的 NPU SDK。</p>
+<h3 id="步骤-3实现四个后端">步骤 3：实现四个后端</h3>
+<p><b>取图</b>（如果板子接 USB 摄像头，可以直接用现有 opencv 实现）：</p>
+<pre data-lang="python"><code>from codeqc.capabilities.camera import OpenCVBackend
+capture = OpenCVBackend(0)          # /dev/video0</code></pre>
+<p><b>取图</b>（工业相机，需要厂商 SDK）：</p>
+<pre data-lang="python"><code>from codeqc.platform.base import CaptureBackend
+
+class HikRobotBackend(CaptureBackend):
+    """海康 MVS SDK 后端示例（伪代码，未在真实硬件上验证）"""
+    def open(self):
+        from MvCameraControl_class import MvCamera   # 厂商 SDK
+        self.cam = MvCamera()
+        # ... 枚举、打开、设置触发模式
+    def grab(self, timeout_ms=3000):
+        # 工业相机通常是回调推帧，这里用队列中转
+        return self._frame_queue.get(timeout=timeout_ms / 1000)
+    def on_frame(self, callback):
+        # 注册 SDK 回调，把帧塞进 queue 后调 callback
+        return True
+    def close(self):
+        self.cam.Close()</code></pre>
+<p><b>触发</b>（板子有 GPIO 直接接光电开关）：</p>
+<pre data-lang="python"><code>from codeqc.platform.base import TriggerBackend, TriggerEvent
+
+class GpioTrigger(TriggerBackend):
+    def open(self):
+        import gpiod          # 不同板子的 GPIO 库不一样
+        self.line = gpiod.request_lines(...)
+    def wait(self, timeout_ms=10000):
+        # 等上升沿。注意去抖。
+        ...</code></pre>
+<p><b>输出</b>（板子 GPIO 直接驱动继电器）：</p>
+<pre data-lang="python"><code>from codeqc.platform.base import OutputBackend
+
+class GpioOutput(OutputBackend):
+    def open(self): ...
+    def set(self, channel, value): ...      # channel 是引脚号
+    def close(self): ...</code></pre>
+<p><b>推理</b>（NPU）：</p>
+<pre data-lang="python"><code>from codeqc.platform.base import InferenceBackend
+
+class RknnBackend(InferenceBackend):
+    def load(self, model_path, **opts):
+        from rknnlite.api import RKNNLite
+        self.rknn = RKNNLite()
+        self.rknn.load_rknn(model_path)
+        self.rknn.init_runtime()
+    def run(self, inputs):
+        return self.rknn.inference(inputs=[inputs["image"]])</code></pre>
+<h3 id="步骤-4组装成-platform">步骤 4：组装成 Platform</h3>
+<pre data-lang="python"><code>from codeqc.platform.base import Platform
+
+board = Platform(
+    name="rk3588-board",
+    arch="aarch64",
+    capture=HikRobotBackend(),
+    trigger=GpioTrigger(),
+    output=GpioOutput(),
+    inference=RknnBackend(),
+)
+print(board.missing())     # 应该返回 []</code></pre>
+<h3 id="步骤-5跑起来">步骤 5：跑起来</h3>
+<pre data-lang="bash"><code>PYTHONPATH=src python -m codeqc.cli run pipelines/example-box.yaml</code></pre>
+<hr>
+<h2 id="3-已知的移植障碍按难度排">3. 已知的移植障碍（按难度排）</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>#</th>
+<th>障碍</th>
+<th>现状</th>
+<th>难度</th>
+</tr></thead><tbody>
+<tr>
+<td>1</td>
+<td><b>Paddle 在 ARM 上装不了</b></td>
+<td>已抽 <code>OcrEngine</code> 接口，onnx 后端骨架在（后处理未实现）</td>
+<td><b>高</b>：仍要自己实现 DB/CTC 后处理</td>
+</tr>
+<tr>
+<td>2</td>
+<td><b>工业相机 SDK 各有各的接口</b></td>
+<td>gige 未实现</td>
+<td>中：每家写一个后端</td>
+</tr>
+<tr>
+<td>3</td>
+<td><b>GPIO 库各板不同</b></td>
+<td>完全没有</td>
+<td>中：每板一个后端</td>
+</tr>
+<tr>
+<td>4</td>
+<td>~~硬编码 <code>/opt/codeqc</code>~~</td>
+<td>✅ <b>已解决</b>（<code>config.py</code> 自动推导 + <code>CODEQC_ROOT</code> 覆盖）</td>
+<td>~~低~~</td>
+</tr>
+<tr>
+<td>4b</td>
+<td>~~OCR 直绑 Paddle~~</td>
+<td>✅ <b>已解决</b>（<code>inference/base.py</code> 三后端可换）</td>
+<td>~~中~~</td>
+</tr>
+<tr>
+<td>5</td>
+<td>~~<code>sudo reboot</code> 等系统命令~~</td>
+<td>✅ <b>已解决</b>（<code>config.reboot()</code>，失败带人话提示）</td>
+<td>~~低~~</td>
+</tr>
+<tr>
+<td>6</td>
+<td>systemd 服务路径</td>
+<td>写死</td>
+<td>低：安装脚本处理</td>
+</tr>
+</tbody></table></div>
+<blockquote>第 4、5 条已于 2026-12-07 解决（见 <code>log/LOG.md</code> 同日期条目）。 验证方式：把 <code>src/</code> 复制到任意目录，路径会跟着推导过去 —— 「解压即用」成立。</blockquote>
+<p><b>第 1 条是真正的门槛。</b> 其他都是工程量。</p>
+<hr>
+<h2 id="4-现在做不到的事诚实清单">4. 现在做不到的事（诚实清单）</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>做不到</th>
+<th>原因</th>
+</tr></thead><tbody>
+<tr>
+<td>「一行命令装好」</td>
+<td>没有安装脚本，依赖要手动装</td>
+</tr>
+<tr>
+<td>「docker 一键起」</td>
+<td>没有镜像</td>
+</tr>
+<tr>
+<td>「换板子只改一个文件」</td>
+<td>要改的地方散在各处（见 §3 第 4、5、6 条）</td>
+</tr>
+<tr>
+<td>「NPU 加速」</td>
+<td>没实现任何 NPU 后端</td>
+</tr>
+<tr>
+<td>「工业相机」</td>
+<td>gige 后端明确报未实现</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="5-抽象层目前的一个隐患">5. 抽象层目前的一个隐患</h2>
+<p><code>CaptureBackend.grab()</code> 假定<b>同步阻塞拿图</b>。</p>
+<p>但工业相机（海康、大恒、Basler）普遍是<b>回调推帧</b>： 相机一出图就回调，不是你去问它要。</p>
+<p>我加了个 <code>on_frame(callback)</code> 作为妥协，但<b>这是事后补的，没经过真实检验</b>。</p>
+<p><b>接第二块板子时，最可能被推翻的就是这个接口。</b> 届时改动会往上蔓延到 <code>camera</code> 能力单元。</p>
+<hr>
+<h2 id="6-为什么现在还是纸面标准">6. 为什么现在还是「纸面标准」</h2>
+<p>一个接口只有一个实现时，它的形状必然是错的。</p>
+<p>现在四个接口：</p>
+<ul>
+<li><code>capture</code> 有 2 个实现（simulator、opencv），<b>但都是同一种模式（同步拉）</b></li>
+<li><code>trigger</code> 有 4 个实现，都验证过（这是最扎实的一块）</li>
+<li><code>output</code> 有 3 个，都验证过</li>
+<li><code>inference</code> 只有 1 个</li>
+</ul>
+<p><b>只有 trigger 和 output 经过了多实现检验，capture 和 inference 没有。</b></p>
+<p>所以：<b>说「这是标准」还早。说「这是一个尝试中的接口约定」准确。</b></p>
+<hr>
+<p><i>本文档随移植进展更新。有第二块真实板子后，§5 和 §6 的结论会有变化。</i></p>
+  </article>
+</div>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+
+
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.side-toc a'));
+  if (!links.length) return;
+  var targets = links.map(function (a) {
+    return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function sync() {
+    ticking = false;
+    var line = 120, cur = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].getBoundingClientRect().top <= line) cur = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
+
+  // 手机上目录会占满一屏，默认收起，点标题展开
+  var side = document.querySelector('.docs-side');
+  var title = document.querySelector('.side-title');
+  if (side && title && window.matchMedia('(max-width: 900px)').matches) {
+    side.setAttribute('data-open', '0');
+    title.addEventListener('click', function () {
+      side.setAttribute('data-open', side.getAttribute('data-open') === '0' ? '1' : '0');
+    });
+  }
+})();
+</script>
+</body>
+</html>

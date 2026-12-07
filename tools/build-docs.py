@@ -40,6 +40,7 @@ OUT = ROOT / "site" / "docs"
 
 # 文档清单：文件名 → (标题, 一句话说明)
 PAGES = [
+    ("DIFFICULTIES.md", "四个难点", "真正卡住人的是什么，按难度排，逐个解决"),
     ("ARCHITECTURE.md", "架构", "三层结构、四接口、为什么这么分"),
     ("PORTING.md", "板型移植", "换一块板子要改什么，六个障碍按难度排"),
     ("UI-DESIGN.md", "界面设计", "三类使用者、防错设计、为什么只有三个按钮"),
@@ -494,8 +495,18 @@ def main() -> int:
             kicker=f"docs / {name}",
             body=body,
         ).replace("</body>", TOC_SCRIPT + "</body>")
-        out = OUT / name.replace(".md", ".html")
+        # ★ 同时产出两种路径：
+        #   X.html          → 本地双击、任意静态托管都能直接打开
+        #   X/index.html    → 无扩展名访问（/docs/X），CF Pages 与 py http.server 都认
+        #
+        # 只写无扩展名会让本地预览 404（python -m http.server 不做重写），
+        # 只写 .html 会让链接多一跳 308。两种都铺，谁都不用猜。
+        slug_name = name.replace(".md", "")
+        out = OUT / f"{slug_name}.html"
         out.write_text(page, encoding="utf-8")
+        sub = OUT / slug_name
+        sub.mkdir(exist_ok=True)
+        (sub / "index.html").write_text(page, encoding="utf-8")
         built.append((out.name, len(page)))
 
     # 文档首页：列出四份

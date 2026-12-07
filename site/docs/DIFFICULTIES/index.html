@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>四个难点 · codeqc 文档</title>
+<meta name="description" content="真正卡住人的是什么，按难度排，逐个解决">
+<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">文档</span>
+    </div>
+    <nav class="nav">
+      <a href="/">首页</a>
+      <a href="DIFFICULTIES" class="on">四个难点</a>
+      <a href="ARCHITECTURE">架构</a>
+      <a href="PORTING">板型移植</a>
+      <a href="UI-DESIGN">界面设计</a>
+      <a href="CAPABILITY-GAPS">能力缺口</a>
+    </nav>
+  </div>
+</header>
+
+<div class="docs-wrap">
+  <aside class="docs-side">
+    <div class="side-title">本页目录</div>
+    <ul class="side-toc">
+      <li><a href="#总览" class="d2">总览</a></li>
+      <li><a href="#难点-1稳定跑一万小时不出事" class="d2">难点 1：稳定跑一万小时不出事</a></li>
+      <li><a href="#子项盘点" class="d3">子项盘点</a></li>
+      <li><a href="#怎么算解决了" class="d3">怎么算解决了</a></li>
+      <li><a href="#难点-2定义什么算不合格" class="d2">难点 2：定义"什么算不合格"</a></li>
+      <li><a href="#现在缺什么" class="d3">现在缺什么</a></li>
+      <li><a href="#怎么算解决了" class="d3">怎么算解决了</a></li>
+      <li><a href="#难点-3打光与成像" class="d2">难点 3：打光与成像</a></li>
+      <li><a href="#目前的做法" class="d3">目前的做法</a></li>
+      <li><a href="#怎么算解决了" class="d3">怎么算解决了</a></li>
+      <li><a href="#难点-4ai-认字" class="d2">难点 4：AI 认字</a></li>
+      <li><a href="#已完成的部分" class="d3">已完成的部分</a></li>
+      <li><a href="#已知边界" class="d3">已知边界</a></li>
+      <li><a href="#建议的解决顺序" class="d2">建议的解决顺序</a></li>
+    </ul>
+  </aside>
+
+  <article class="docs-body">
+    <div class="docs-kicker">docs / DIFFICULTIES.md</div>
+<h1 id="喷码检测的四个真实难点">喷码检测的四个真实难点</h1>
+<blockquote>记录于 2026-12-07。这份清单是<b>后续要逐个解决的目标</b>，不是"已完成"。 每解决一个，把状态改掉，并补上验证证据。</blockquote>
+<h2 id="总览">总览</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>#</th>
+<th>难点</th>
+<th>门槛</th>
+<th>当前状态</th>
+<th>卡在哪</th>
+</tr></thead><tbody>
+<tr>
+<td>1</td>
+<td>稳定跑一万小时不出事</td>
+<td>最高</td>
+<td>🟡 部分</td>
+<td>只在模拟器验证，无真机长跑</td>
+</tr>
+<tr>
+<td>2</td>
+<td>定义"什么算不合格"</td>
+<td>高</td>
+<td>❌ 未做</td>
+<td>缺真实 NG 样本</td>
+</tr>
+<tr>
+<td>3</td>
+<td>打光与成像</td>
+<td>中高</td>
+<td>❌ 未做</td>
+<td>无硬件</td>
+</tr>
+<tr>
+<td>4</td>
+<td>AI 认字</td>
+<td>低</td>
+<td>✅ 完成</td>
+<td>—</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="难点-1稳定跑一万小时不出事">难点 1：稳定跑一万小时不出事</h2>
+<p><b>为什么最难</b>：技术含量不在聪明，在不出错。产线停一分钟都是钱， 客户不关心你算法多先进，只关心"会不会突然不好使"。</p>
+<h3 id="子项盘点">子项盘点</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>子项</th>
+<th>状态</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>相机掉线恢复</td>
+<td>🟡 模拟器验证过</td>
+<td>已实现连续失败计数（重连成功不清零），但没在真相机上验证</td>
+</tr>
+<tr>
+<td>PLC 抖动</td>
+<td>🟡 模拟器验证过</td>
+<td>有去抖，但真实 PLC 的信号毛刺比模拟器脏</td>
+</tr>
+<tr>
+<td>磁盘满</td>
+<td>❌ 未处理</td>
+<td>数据库写满后会发生什么？没测</td>
+</tr>
+<tr>
+<td>跳闸重启</td>
+<td>🟡 有原子升级 + 三阶段回滚</td>
+<td>没做过真实断电测试</td>
+</tr>
+<tr>
+<td>换产品忘改配方</td>
+<td>❌ 未处理</td>
+<td>人能犯的错，系统要不要拦？</td>
+</tr>
+<tr>
+<td>内存泄漏</td>
+<td>🟡 60 秒无增长</td>
+<td>60 秒太短，需要 24 小时</td>
+</tr>
+</tbody></table></div>
+<h3 id="怎么算解决了">怎么算解决了</h3>
+<ul>
+<li>[ ] 在真相机上连续跑 24 小时不断</li>
+<li>[ ] 手动拔网线 10 次，每次都能自愈并留下记录</li>
+<li>[ ] 磁盘写满时系统降级但不崩溃，且界面上说得清</li>
+<li>[ ] 断电 20 次，每次重启后数据不丢、配置不坏</li>
+<li>[ ] 内存 24 小时增长 &lt; 50MB</li>
+</ul>
+<hr>
+<h2 id="难点-2定义什么算不合格">难点 2：定义"什么算不合格"</h2>
+<p><b>为什么难</b>：这不是技术问题，是<b>人和人吵架</b>的问题。</p>
+<ul>
+<li>品控说"这样不行"</li>
+<li>生产说"这样能接受"</li>
+<li>老板说"别误判太多影响产量"</li>
+</ul>
+<p>三方标准不一样，而系统只能有一个阈值。</p>
+<h3 id="现在缺什么">现在缺什么</h3>
+<p><code>docs/CAPABILITY-GAPS.md</code> 里写着「清晰度判定未做」，原因就是缺样本。</p>
+<p>要做这件事，需要：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>需要什么</th>
+<th>具体要多少</th>
+<th>现在有吗</th>
+</tr></thead><tbody>
+<tr>
+<td>同一产品、多档模糊度的实拍</td>
+<td>每档 ≥ 10 张，至少 5 档</td>
+<td>❌ 只有生成图</td>
+</tr>
+<tr>
+<td>人工标注（合格/不合格）</td>
+<td>每张标一个</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>至少要两个不同人标，看分歧</td>
+<td>看分歧有多大，这决定阈值怎么定</td>
+<td>❌</td>
+</tr>
+</tbody></table></div>
+<p><b>★ 关键洞察</b>：如果两个人对同一张图的判断不一样， 说明这个场景本身就不适合做自动判定 —— 这比算法调不准更值得先知道。</p>
+<h3 id="怎么算解决了">怎么算解决了</h3>
+<ul>
+<li>[ ] 收集 ≥ 50 张真实样图，覆盖 ≥ 3 种材料</li>
+<li>[ ] 至少 2 人独立标注，统计分歧率</li>
+<li>[ ] 分歧率 &lt; 10% 的场景才做自动判定</li>
+<li>[ ] 实现清晰度评分（拉普拉斯方差 / 梯度能量）</li>
+<li>[ ] 在标注集上验证：误判率 &lt; 5%</li>
+</ul>
+<hr>
+<h2 id="难点-3打光与成像">难点 3：打光与成像</h2>
+<p><b>为什么难</b>：同一套参数，换一种材料就失效。</p>
+<div class="table-wrap"><table><thead><tr>
+<th>材料</th>
+<th>难点</th>
+</tr></thead><tbody>
+<tr>
+<td>金属（拉丝）</td>
+<td>反光，字和背景对比度忽高忽低</td>
+</tr>
+<tr>
+<td>金属（铸件）</td>
+<td>表面粗糙，噪点多，字被纹理吃掉</td>
+</tr>
+<tr>
+<td>薄膜 / 软包装</td>
+<td>透光，背面图案会干扰</td>
+</tr>
+<tr>
+<td>曲面（瓶罐）</td>
+<td>透视变形，字被拉长</td>
+</tr>
+<tr>
+<td>玻璃</td>
+<td>反光 + 透射，双重干扰</td>
+</tr>
+<tr>
+<td>深色塑料</td>
+<td>对比度极低，几乎看不见</td>
+</tr>
+</tbody></table></div>
+<h3 id="目前的做法">目前的做法</h3>
+<p>代码里只有通用的预处理链（灰度 → 二值化 → 形态学）， <b>没有任何针对材料的专门处理</b>。</p>
+<h3 id="怎么算解决了">怎么算解决了</h3>
+<ul>
+<li>[ ] 每种材料有对应的参数预设</li>
+<li>[ ] 界面上能选材料，自动套用预设</li>
+<li>[ ] 每种材料至少 10 张样图验证过</li>
+</ul>
+<p><b>注意</b>：这一项没有硬件做不了。需要相机 + 光源 + 真实产品。</p>
+<hr>
+<h2 id="难点-4ai-认字">难点 4：AI 认字</h2>
+<p><b>为什么最容易</b>：PP-OCR 装上去就能跑，清晰图准确率 99%+。</p>
+<h3 id="已完成的部分">已完成的部分</h3>
+<ul>
+<li>PP-OCRv4 封装，默认 <code>det_limit_side_len=640</code>（实测 19.5 倍加速）</li>
+<li>字段抽取（正则）</li>
+<li>形近字容错（O/0、I/1/l、S/5、B/8、Z/2、G/6、Q/0）</li>
+</ul>
+<h3 id="已知边界">已知边界</h3>
+<ul>
+<li>只在中文 + 英文数字上验证过</li>
+<li>小语种没测</li>
+<li>严重模糊时（人眼都看不清）必然失败 —— 这不是 bug</li>
+</ul>
+<hr>
+<h2 id="建议的解决顺序">建议的解决顺序</h2>
+<p><b>不要再写代码了，按这个顺序补"外面的东西"：</b></p>
+<ol>
+<li><b>先搞 20 张真实照片</b>（手机拍也行，酱油瓶、快递单、矿泉水都算）</li>
+</ol>
+<p>→ 这一步能同时推进难点 2 和 3</p>
+<ol>
+<li><b>找一个人一起标"合格/不合格"</b></li>
+</ol>
+<p>→ 看分歧率。分歧大就说明这个场景不该做自动判定</p>
+<ol>
+<li><b>拿真相机跑 24 小时</b></li>
+</ol>
+<p>→ 推进难点 1</p>
+<ol>
+<li>以上都做完，再回头改代码</li>
+</ol>
+<p><b>理由</b>：现在代码不缺功能，缺的是"真实世界的反馈"。 继续写代码，只是在没有反馈的情况下自我强化。</p>
+  </article>
+</div>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+
+
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.side-toc a'));
+  if (!links.length) return;
+  var targets = links.map(function (a) {
+    return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function sync() {
+    ticking = false;
+    var line = 120, cur = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].getBoundingClientRect().top <= line) cur = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
+
+  // 手机上目录会占满一屏，默认收起，点标题展开
+  var side = document.querySelector('.docs-side');
+  var title = document.querySelector('.side-title');
+  if (side && title && window.matchMedia('(max-width: 900px)').matches) {
+    side.setAttribute('data-open', '0');
+    title.addEventListener('click', function () {
+      side.setAttribute('data-open', side.getAttribute('data-open') === '0' ? '1' : '0');
+    });
+  }
+})();
+</script>
+</body>
+</html>
