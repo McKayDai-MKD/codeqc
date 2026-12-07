@@ -11,3 +11,7 @@
 
 # shell 脚本必须 LF
 *.sh text eol=lf
+
+# 构建产物（site/docs/ 由 tools/build-docs.py 生成）
+# 统一 LF，避免 Windows 上构建后整片 CRLF 变成 diff 噪声
+site/docs/* text eol=lf
