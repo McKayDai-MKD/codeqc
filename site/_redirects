@@ -10,5 +10,10 @@
 /robots.txt    /robots.txt         200
 /sitemap.xml   /sitemap.xml        200
 
+# 百度站长验证文件：Cloudflare Pages 会把 *.html 308 到无后缀，
+# 而百度校验器既不跟跳转，也不接受重写，必须真是"路径 = 文件名 + .html"。
+# 所以磁盘上放带 .html 的原文件副本，这里只做放行（后面那条 /* 兜底会吃掉它）。
+/baidu_verify_codeva-8C5uJCEuXz.html  /baidu_verify_codeva-8C5uJCEuXz.html  200
+
 # 其余路径回首页（保留演示时"随便点不 404"的体验）
 /*  /index.html  200
