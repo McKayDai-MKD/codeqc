@@ -98,14 +98,32 @@ diamond = [
 o3 = topo_sort(diamond)
 check("菱形依赖顺序正确", o3[0] == "src" and o3[-1] == "join", str(o3))
 
+# 探测 OCR 是否可用（示例流程依赖它）
+try:
+    import paddleocr  # noqa: F401
+    _HAS_OCR = True
+except ImportError:
+    _HAS_OCR = False
+
 print()
 print("=" * 66)
 print("[3] 真实流程执行（用项目自带的示例流程）")
 print("=" * 66)
 
 import os
-for name, path in [("化妆品盒", f"{ROOT}/pipelines/example-box.yaml"),
-                   ("金属件", f"{ROOT}/pipelines/example-metal.yaml")]:
+
+# 这两个示例流程里含 ocr 节点。没装 paddleocr 时整段跳过 ——
+# 编排逻辑本身已在 [1][2] 段用假节点验过，这里验的是"真流程能跑通"，
+# 而真流程天然需要 OCR 引擎。
+# ★ 不让 CI 为了这一段去下 35MB 模型：CI 装 paddle 只为跑一个测试，不划算。
+if _HAS_OCR:
+    _flow_cases = [("化妆品盒", f"{ROOT}/pipelines/example-box.yaml"),
+                   ("金属件", f"{ROOT}/pipelines/example-metal.yaml")]
+else:
+    _flow_cases = []
+    print("  [跳过] 未安装 paddleocr，真实流程执行段跳过")
+
+for name, path in _flow_cases:
     if not os.path.exists(path):
         print(f"  [跳过] {path} 不存在")
         continue
