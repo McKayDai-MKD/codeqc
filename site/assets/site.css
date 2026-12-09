@@ -112,15 +112,108 @@ code, kbd, pre { font-family: var(--mono); }
   letter-spacing: 0.04em;
 }
 
-/* 现代化菜单：不是汉堡堆，是横向密度菜单 */
-.nav { display: flex; align-items: center; gap: 2px; margin-left: auto; }
-.nav a {
-  display: block; padding: 6px 12px; border-radius: 4px;
-  font-size: 13.5px; color: var(--c-dim); text-decoration: none;
-  transition: color .12s, background .12s;
+/* ══ 导航（2026-12-09 重构）══
+   原来 13 个一级项平铺一行。1280px 下 flex 收缩把每个链接压窄，
+   而没设 white-space: nowrap —— 中文就逐字换行了：
+   "界面" 变成上下两个字的竖排，"质量量化" 折成 "质量量/化"。
+   根因是菜单项太多，不是字号问题。
+
+   改法：按语义分三组下拉（产品 / 技术与质量 / 关于）+ 两条直链。
+   一级项从 13 降到 5，且不再依赖"挤得下"，而是"放得下"。
+   ★ 任何 .nav a / .nav button 都必须 nowrap —— 这是防复发的底线。 */
+.nav {
+  display: flex; align-items: center; gap: 4px;
+  margin-left: auto; white-space: nowrap;
 }
-.nav a:hover { color: var(--c-text); background: var(--c-panel2); text-decoration: none; }
-.nav a.on { color: var(--c-signal); background: rgba(61, 220, 151, 0.08); }
+.nav-grp { position: relative; }
+
+.nav-btn, .nav-flat {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 7px 12px; border-radius: 6px;
+  font: inherit; font-size: 13.5px; font-weight: 500;
+  color: var(--c-dim); background: transparent; border: 0;
+  text-decoration: none; white-space: nowrap; cursor: pointer;
+  transition: color .14s, background .14s;
+}
+.nav-btn:hover, .nav-flat:hover,
+.nav-grp.open .nav-btn {
+  color: var(--c-text); background: var(--c-panel2); text-decoration: none;
+}
+/* 组按钮"正在读这一组"的状态。
+   ★ 不用整块背景色 —— 组按钮开面板时已经有背景了，再加会分不清
+     "打开中"和"正在读"。这里只用一条下划光条，语义不同。 */
+.nav-btn.on { color: var(--c-text); }
+.nav-btn.on::after {
+  content: ""; position: absolute; left: 12px; right: 12px; bottom: 1px;
+  height: 1.5px; border-radius: 1px; background: var(--c-signal); opacity: .85;
+}
+.nav-btn { position: relative; }
+.nav-flat.on { color: var(--c-signal); background: rgba(61, 220, 151, 0.08); }
+
+/* 快速开始做成次级按钮，跟主 CTA 区分但不抢 */
+.nav-cta-sm {
+  color: var(--c-signal);
+  border: 1px solid rgba(61, 220, 151, 0.32);
+  margin-left: 4px;
+}
+.nav-cta-sm:hover {
+  background: rgba(61, 220, 151, 0.10);
+  border-color: rgba(61, 220, 151, 0.55);
+  color: var(--c-signal);
+}
+
+/* 下拉箭头 */
+.nav-caret {
+  width: 0; height: 0; margin-top: 1px;
+  border-left: 3.5px solid transparent;
+  border-right: 3.5px solid transparent;
+  border-top: 4px solid currentColor;
+  opacity: .55;
+  transition: transform .16s, opacity .14s;
+}
+.nav-grp.open .nav-caret { transform: rotate(180deg); opacity: .9; }
+
+/* 下拉面板 */
+.nav-menu {
+  position: absolute; top: calc(100% + 8px); left: 50%;
+  transform: translateX(-50%) translateY(-4px);
+  min-width: 250px; padding: 7px;
+  background: var(--c-panel); border: 1px solid var(--c-line2);
+  border-radius: 9px;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, .48), 0 2px 6px rgba(0, 0, 0, .3);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .15s, transform .15s, visibility .15s;
+  z-index: 90;
+}
+.nav-grp.open .nav-menu {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+.nav-menu a {
+  display: block; padding: 9px 12px; border-radius: 6px;
+  text-decoration: none; white-space: normal;
+  transition: background .12s;
+}
+.nav-menu a:hover { background: var(--c-panel2); text-decoration: none; }
+.nav-menu a b {
+  display: block; font-size: 13px; font-weight: 600;
+  color: var(--c-text); margin-bottom: 3px;
+}
+.nav-menu a span { display: block; font-size: 11.5px; color: var(--c-faint); line-height: 1.5; }
+.nav-menu a:hover b { color: var(--c-signal); }
+/* 下拉顶部那条细高光，让面板离开背景时不显得"糊上去" */
+.nav-menu::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 1px;
+  border-radius: 9px 9px 0 0;
+  background: linear-gradient(90deg, transparent, rgba(61,220,151,.35), transparent);
+}
+
+/* 组与组之间的分隔（视觉上不散） */
+.nav-grp + .nav-grp::before {
+  content: ""; position: absolute; left: -2px; top: 50%;
+  width: 1px; height: 14px; margin-top: -7px;
+  background: var(--c-line2);
+}
 
 .hdr-cta {
   margin-left: 10px; display: inline-flex; align-items: center; gap: 7px;
@@ -1012,14 +1105,61 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
   body { font-size: 14.5px; }
 
   .brand-tag { display: none; }
+  /* ══ 移动端导航（2026-12-09 适配分组结构）══
+     手机上没有 hover，下拉浮层是反模式。
+     所以把三组**全部展开成扁平列表**，分组只作为小标题 ——
+     用户一次滑到底能看到全部，不点两次。 */
   .nav {
     display: none; position: absolute; top: var(--header-h); left: 0; right: 0;
     flex-direction: column; align-items: stretch; gap: 0;
     background: var(--c-panel); border-bottom: 1px solid var(--c-line2);
-    padding: 8px; margin: 0;
+    padding: 10px 10px 14px; margin: 0;
+    white-space: normal; max-height: calc(100vh - var(--header-h));
+    overflow-y: auto; z-index: 95;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, .5);
   }
   .nav.open { display: flex; }
-  .nav a { padding: 11px 12px; font-size: 15px; }
+  /* 组的竖分隔线在手机上是噪音 */
+  .nav-grp + .nav-grp::before { display: none; }
+
+  .nav-btn {
+    width: 100%; justify-content: flex-start; padding: 9px 12px 5px;
+    font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em;
+    color: var(--c-faint); text-transform: uppercase;
+    pointer-events: none;      /* 手机上级名只是标题，不可点 */
+  }
+  /* ★ 手机端去掉"正在读这一组"的下划光条：
+     它是桌面端给组按钮用的，到了手机上级名只是静态小标题，
+     这条线会横穿在文字上，看起来像 bug。 */
+  .nav-btn.on::after { display: none; }
+  .nav-btn.on { color: var(--c-faint); }
+  .nav-btn:hover { background: transparent; color: var(--c-faint); }
+  .nav-caret { display: none; }
+
+  /* 下拉在手机里常驻展开 —— 不用点第二下 */
+  .nav-menu {
+    position: static; transform: none; opacity: 1; visibility: visible;
+    pointer-events: auto; min-width: 0;
+    background: transparent; border: 0; box-shadow: none;
+    padding: 0 0 6px; border-radius: 0;
+  }
+  .nav-menu::before { display: none; }
+  .nav-menu a { padding: 10px 12px; }
+  .nav-menu a b { font-size: 14.5px; margin-bottom: 2px; }
+  .nav-menu a span { font-size: 11.5px; }
+  .nav-menu a:hover { background: var(--c-panel2); }
+
+  .nav-flat {
+    width: 100%; padding: 11px 12px; font-size: 14.5px;
+    border-top: 1px solid var(--c-line2); margin-top: 6px;
+    border-radius: 0;
+  }
+  .nav-cta-sm {
+    border: 0; border-top: 1px solid var(--c-line2);
+    color: var(--c-signal); font-weight: 600;
+  }
+  .nav-cta-sm:hover { background: rgba(61, 220, 151, .06); }
+
   .burger { display: flex; }
   .hdr-cta { margin-left: 0; }
   .hdr-cta span { display: none; }

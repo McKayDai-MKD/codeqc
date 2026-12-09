@@ -344,9 +344,14 @@ TPL = """<!DOCTYPE html>
       <a href="/" class="brand-name">← codeqc</a>
       <span class="brand-tag">文档</span>
     </div>
-    <nav class="nav">
+    <nav class="nav" id="nav">
 {nav}
     </nav>
+    <button class="burger" id="burger" aria-label="菜单" aria-expanded="false">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 6h14M3 10h14M3 14h14"/>
+      </svg>
+    </button>
   </div>
 </header>
 
@@ -535,11 +540,59 @@ def main() -> int:
 
     # 全部页面的导航（每页都带，方便横向跳）
     def nav_html(cur: str) -> str:
-        items = ['<a href="/">首页</a>']
-        for name, title, _ in PAGES:
-            cls = ' class="on"' if name == cur else ""
-            items.append(f'<a href="{name.replace(".md", "")}"{cls}>{title}</a>')
-        return "\n".join("      " + x for x in items)
+        """文档页导航。
+
+        ★ 2026-12-09 重构：原来把 11 份文档平铺在导航里，
+          跟首页犯了同一个错 —— 一级项太多，窄屏中文会逐字换行。
+          改成两组下拉：整站导航（回首页各板块）+ 文档列表（当前这份高亮）。
+        """
+        # 文档列表按主题分成两簇，跟首页的语义分组保持一致
+        core = ["QUALITY-STANDARDS.md", "VERIFIER-INTEGRATION.md",
+                "CALIBRATION-MAINTENANCE.md", "ALERTING.md", "DOWNSTREAM.md"]
+        eng = ["ARCHITECTURE.md", "DIFFICULTIES.md", "PORTING.md",
+               "UI-DESIGN.md", "CAPABILITY-GAPS.md"]
+
+        def doc_links(names, cur_name):
+            out = []
+            for nm in names:
+                if nm not in META or not (DOCS / nm).exists():
+                    continue
+                if nm == cur_name:
+                    continue  # 当前页不列自己
+                t, d = META[nm]
+                slug = nm.replace(".md", "")
+                out.append(f'<a href="{slug}"><b>{t}</b><span>'
+                           f'{d.replace("**", "")}</span></a>')
+            return out
+
+        docs_items = (doc_links(core, cur) + doc_links(eng, cur))
+
+        site_items = [
+            '<a href="/#screenshot"><b>界面</b><span>操作工看到的那一屏</span></a>',
+            '<a href="/#quality"><b>质量量化</b><span>八维指标与 ISO 分档</span></a>',
+            '<a href="/#maintenance"><b>部署维护</b><span>基线、漂移、维护周期</span></a>',
+            '<a href="/#downstream"><b>结果去向</b><span>PLC / MES / 追溯</span></a>',
+            '<a href="/#start"><b>快速开始</b><span>装起来要哪几步</span></a>',
+        ]
+
+        docs_grp = (
+            '      <div class="nav-grp">\n'
+            '        <button class="nav-btn" aria-expanded="false" aria-haspopup="true">'
+            '文档<span class="nav-caret"></span></button>\n'
+            '        <div class="nav-menu">\n          '
+            + "\n          ".join(docs_items) +
+            '\n        </div>\n      </div>')
+        site_grp = (
+            '      <div class="nav-grp">\n'
+            '        <button class="nav-btn" aria-expanded="false" aria-haspopup="true">'
+            '回到首页<span class="nav-caret"></span></button>\n'
+            '        <div class="nav-menu">\n          '
+            + "\n          ".join(site_items) +
+            '\n        </div>\n      </div>')
+
+        return (docs_grp + "\n"
+                '      <a class="nav-flat" href="/">首页</a>\n'
+                + site_grp)
 
     built = []
     for name, title, desc in PAGES:
@@ -569,7 +622,12 @@ def main() -> int:
             slug=name.replace(".md", ""),
             # 正文末尾追加「相关文档」——正文内链，同时给读者真实的下一步
             body=body + related_html(name),
-        ).replace("</body>", TOC_SCRIPT + "</body>")
+        ).replace("</body>",
+                  # ★ 文档页也要加载 site.js（2026-12-09 加）：
+                  #   导航改成分组下拉后，开关逻辑在 site.js 里。
+                  #   不加载的话文档页的下拉点不开，看着像坏的。
+                  '<script src="../assets/site.js"></script>\n'
+                  + TOC_SCRIPT + "</body>")
         # ★ 同时产出两种路径：
         #   X.html          → 本地双击、任意静态托管都能直接打开
         #   X/index.html    → 无扩展名访问（/docs/X），CF Pages 与 py http.server 都认
@@ -617,9 +675,14 @@ def main() -> int:
       <a href="/" class="brand-name">← codeqc</a>
       <span class="brand-tag">文档</span>
     </div>
-    <nav class="nav">
+    <nav class="nav" id="nav">
 {nav_html("")}
     </nav>
+    <button class="burger" id="burger" aria-label="菜单" aria-expanded="false">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 6h14M3 10h14M3 14h14"/>
+      </svg>
+    </button>
   </div>
 </header>
 

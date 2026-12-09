@@ -25,6 +25,66 @@
     });
   }
 
+  /* ── 1b. 桌面下拉组（2026-12-09 导航重构后新增）──
+     行为按用户预期来，不按"能跑就行"来：
+     - 悬停即开（桌面惯性），点击也能开（触屏笔电）
+     - 移到别的组，上一个立刻关 —— 否则会同时开着两个
+     - 点面板外 / 按 Esc / 点链接跳转，都关
+     - 关闭时把 aria-expanded 复位，屏幕阅读器不会读到"常开" */
+  var groups = Array.prototype.slice.call(document.querySelectorAll('.nav-grp'));
+
+  function closeAllGroups(except) {
+    groups.forEach(function (g) {
+      if (g !== except) {
+        g.classList.remove('open');
+        var b = g.querySelector('.nav-btn');
+        if (b) b.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  groups.forEach(function (g) {
+    var btn = g.querySelector('.nav-btn');
+    if (!btn) return;
+    var hoverTimer = null;
+
+    function open() {
+      closeAllGroups(g);
+      g.classList.add('open');
+      btn.setAttribute('aria-expanded', 'true');
+    }
+    function close() {
+      g.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+    }
+
+    // 悬停：离开时留一点延迟，鼠标斜着移到面板上不会误关
+    g.addEventListener('mouseenter', function () {
+      if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+      open();
+    });
+    g.addEventListener('mouseleave', function () {
+      hoverTimer = setTimeout(close, 140);
+    });
+
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (g.classList.contains('open')) close(); else open();
+    });
+
+    // 点面板里的链接：跳转后关闭
+    g.querySelectorAll('.nav-menu a').forEach(function (a) {
+      a.addEventListener('click', function () { close(); });
+    });
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('.nav-grp')) closeAllGroups(null);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeAllGroups(null);
+  });
+
   /* ── 2. 复制安装命令 ──
      失败也要给反馈：http 环境（非 localhost）下 clipboard API 不可用，
      现场人员很可能就是在内网开着 http 看这个页面。 */
@@ -70,9 +130,15 @@
      ★ 为什么不用 IntersectionObserver 的窄条判定：
        实测发现，点菜单跳转后，过渡动画还在跑的那一瞬间 DOM 位置是中间态，
        observer 会把"路过的"章节判成当前章节 —— 出现过点"对比"高亮成"已知限制"。
-       改成"取离视口上沿最近且已经进入的章节"，和人的阅读直觉一致。 */
-  var links = Array.prototype.slice.call(document.querySelectorAll('.nav a'));
-  var pairs = links
+       改成"取离视口上沿最近且已经进入的章节"，和人的阅读直觉一致。
+
+     ★ 导航改成下拉后的调整（2026-12-09）：
+       子菜单里的链接高亮**没有意义**——面板是关着的，看不见。
+       所以要高亮的是**组按钮**：当前章节属于哪个组，那个组的按钮就亮。
+       直链（文档 / 快速开始）保持原来的自身高亮。 */
+  var allLinks = Array.prototype.slice.call(document.querySelectorAll('.nav-menu a, .nav-flat'));
+
+  var pairs = allLinks
     .map(function (a) {
       var id = a.getAttribute('href');
       return (id && id.charAt(0) === '#') ? { a: a, s: document.querySelector(id) } : null;
@@ -91,8 +157,17 @@
         var rect = pairs[i].s.getBoundingClientRect();
         if (rect.top <= line) current = pairs[i];
       }
+
+      // 页面上的链接自身高亮（只有直链看得见，子菜单项亮着也无害）
       pairs.forEach(function (p) {
         p.a.classList.toggle('on', p === current);
+      });
+
+      // 组按钮高亮：当前章节所属的那个组
+      var activeGrp = current.a.closest ? current.a.closest('.nav-grp') : null;
+      groups.forEach(function (g) {
+        var b = g.querySelector('.nav-btn');
+        if (b) b.classList.toggle('on', g === activeGrp);
       });
     }
 

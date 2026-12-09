@@ -45,19 +45,43 @@
     </div>
 
     <nav class="nav" id="nav">
-      <a href="#screenshot">界面</a>
-      <a href="#capability">能力</a>
-      <a href="#arch">架构</a>
-      <a href="#quality">质量量化</a>
-      <a href="#verifier">验码器</a>
-      <a href="#maintenance">部署维护</a>
-      <a href="#downstream">结果去向</a>
-      <a href="#support">协议硬件</a>
-      <a href="#roadmap">路线图</a>
-      <a href="#start">快速开始</a>
-      <a href="#honest">已知限制</a>
-      <a href="#compare">对比</a>
-      <a href="/docs/">文档</a>
+      <div class="nav-grp">
+        <button class="nav-btn" aria-expanded="false" aria-haspopup="true">
+          产品<span class="nav-caret"></span>
+        </button>
+        <div class="nav-menu">
+          <a href="#screenshot"><b>界面</b><span>操作工看到的那一屏</span></a>
+          <a href="#capability"><b>能做什么</b><span>七类能力，含未实现的</span></a>
+          <a href="#downstream"><b>结果去向</b><span>PLC / MES / 追溯</span></a>
+        </div>
+      </div>
+
+      <div class="nav-grp">
+        <button class="nav-btn" aria-expanded="false" aria-haspopup="true">
+          技术与质量<span class="nav-caret"></span>
+        </button>
+        <div class="nav-menu">
+          <a href="#arch"><b>架构</b><span>七层，换硬件只改一层</span></a>
+          <a href="#quality"><b>质量量化</b><span>八维指标与 ISO 分档</span></a>
+          <a href="#verifier"><b>验码器</b><span>合规等级谁出</span></a>
+          <a href="#maintenance"><b>部署维护</b><span>基线、漂移、多久维护</span></a>
+          <a href="#support"><b>协议硬件</b><span>Modbus / PLC / 板型</span></a>
+        </div>
+      </div>
+
+      <div class="nav-grp">
+        <button class="nav-btn" aria-expanded="false" aria-haspopup="true">
+          关于<span class="nav-caret"></span>
+        </button>
+        <div class="nav-menu">
+          <a href="#honest"><b>已知限制</b><span>做不到什么</span></a>
+          <a href="#compare"><b>对比</b><span>跟商业方案差在哪</span></a>
+          <a href="#roadmap"><b>路线图</b><span>接下来做什么</span></a>
+        </div>
+      </div>
+
+      <a class="nav-flat" href="/docs/">文档</a>
+      <a class="nav-flat nav-cta-sm" href="#start">快速开始</a>
     </nav>
 
     <a class="hdr-cta" href="https://github.com/McKayDai-MKD/codeqc">
