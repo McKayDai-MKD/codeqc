@@ -883,7 +883,8 @@ def evaluate(gray: np.ndarray | None = None,
     def on(k: str) -> bool:
         return want is None or k in want
 
-    pixel_keys = ["contrast_pcs", "edge_sharpness", "stroke_continuity", "ink_density"]
+    pixel_keys = ["contrast_pcs", "edge_sharpness", "stroke_continuity",
+                  "ink_density", "illumination_level"]
     need_pixels = any(on(k) for k in pixel_keys)
 
     eff_roi = roi
@@ -941,6 +942,9 @@ def evaluate(gray: np.ndarray | None = None,
         rep.add(pixel_metric(stroke_continuity, "stroke_continuity", "笔画连续性"))
     if on("ink_density"):
         rep.add(pixel_metric(ink_density, "ink_density", "载墨量"))
+    if on("illumination_level"):
+        # ★ 这条专门抓光源老化。上面几个都是相对量，等比压暗时全都不动。
+        rep.add(pixel_metric(illumination_level, "illumination_level", "照明水平"))
     if on("ocr_confidence"):
         rep.add(ocr_confidence(lines or []))
     if on("char_height_cv"):
@@ -1145,3 +1149,43 @@ def explain_grading(only: str = "") -> list[GradeCapability]:
     if only and only in table:
         return [table[only]]
     return [_ONED, _TWOD, _DPM, _TEXT]
+
+
+def illumination_level(gray: np.ndarray, roi=None) -> Metric:
+    """照明水平：ROI 内**背景**（纸上空白处）的绝对灰度。
+
+    ## 为什么必须有这一条
+
+    ★ 2026-12-09 实测发现的问题：把一张良品整体压暗 25%
+      （均值 196.9 → 147.3，模拟光源老化），**八维指标没有一个动**。
+
+      原因很清楚：PCS 是 (light-dark)/light 的**比值**，整体等比压暗时
+      分子分母同时变小，比值不变。锐度、连续性、载墨量同理都是相对量。
+
+      后果很严重：**光源慢慢老化，所有指标都不报警，直到彻底看不见才出事。**
+      而这恰恰是工业现场最常见的漂移来源（LED 光衰、灯罩积灰）。
+
+    ## 做法
+
+    取 ROI 里偏亮的那部分（背景，不取字符）的灰度中位数。
+    这个数直接反映"照到工件上的光有多亮"，会随光源老化单调下降。
+
+    ★ 这是**绝对量**，跨设备不可比（不同相机、不同曝光、不同材质都不同）。
+      只能跟**同一台设备的基线**比。这不是缺陷，是这类指标的定义 ——
+      验码器也是靠校准卡把绝对值锚定到物理基准，我们没校准卡，
+      所以只能自比。但"自比"已经足够发现光源衰减。
+    """
+    g = _to_gray(gray)
+    if g is None or g.size == 0:
+        return Metric("illumination_level", "照明水平", None, basis=BASIS_HEURISTIC,
+                      note="缺图像")
+    r = _crop(g, roi)
+    if r.size < 16:
+        return Metric("illumination_level", "照明水平", None, basis=BASIS_HEURISTIC,
+                      note="ROI 太小")
+    # 背景取 60–95 分位的中位数：避开字符（暗）也避开镜面高光（最亮的 5%）
+    hi = r[(r >= np.percentile(r, 60)) & (r <= np.percentile(r, 95))]
+    level = float(np.median(hi)) if hi.size else float(np.percentile(r, 80))
+    return Metric("illumination_level", "照明水平", round(level, 1), "gray",
+                  basis=BASIS_HEURISTIC,
+                  note=f"背景灰度 {level:.0f}/255（绝对量，只能跟本机基线比）")

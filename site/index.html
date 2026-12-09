@@ -50,6 +50,7 @@
       <a href="#arch">架构</a>
       <a href="#quality">质量量化</a>
       <a href="#verifier">验码器</a>
+      <a href="#maintenance">部署维护</a>
       <a href="#support">协议硬件</a>
       <a href="#roadmap">路线图</a>
       <a href="#start">快速开始</a>
@@ -895,6 +896,114 @@
   </div>
 </section>
 
+<!-- ═══════════ 部署与维护 ═══════════ -->
+<section class="sec" id="maintenance">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker">Deployment &amp; Maintenance</span>
+      <h2>不用标定，但<em>必须有人管漂移</em></h2>
+      <p>
+        机器视觉不会疲劳，但会漂移 —— 光源老化、镜头积灰、架子松动，
+        都会让指标慢慢偏移。<b>这是工业现场最常见的误解：
+        把视觉系统当成"装上去就一劳永逸"。</b>
+      </p>
+    </div>
+
+    <div class="mtx-2">
+      <div class="mtx">
+        <div class="mtx-head">先分清三件被混着叫「校准」的事</div>
+        <table class="mtab wide">
+          <thead><tr><th>术语</th><th>我们需不需要</th></tr></thead>
+          <tbody>
+            <tr><td><b>标定</b>（求内参/畸变/像素当量）</td><td><span class="ms no">✗ 不需要</span>　只有做尺寸测量才要</td></tr>
+            <tr><td><b>校准</b>（灰阶卡对齐物理基准）</td><td><span class="ms no">✗ 不需要</span>　只有出合规等级才要</td></tr>
+            <tr><td><b>基线</b>（记录良品参考值）</td><td><span class="ms ok">✅ 必须</span>　开机第一件事</td></tr>
+          </tbody>
+        </table>
+        <div class="mtx-note">
+          <b>所以我们做的是「基线 + 漂移监控」，不是标定。</b>
+          不需要买校准卡，用您自己的良品当基准。
+        </div>
+      </div>
+
+      <div class="mtx">
+        <div class="mtx-head">漂移从哪来（业内总结，五个来源）</div>
+        <table class="mtab wide">
+          <thead><tr><th>来源</th><th>会伪装成</th></tr></thead>
+          <tbody>
+            <tr><td>光源老化（LED 光衰）</td><td>「喷码变淡了」</td></tr>
+            <tr><td>镜头/灯罩积灰</td><td>「断笔」「脏印」</td></tr>
+            <tr><td>相机温漂</td><td>灰度整体偏移</td></tr>
+            <tr><td><b>机械移位（螺丝松）</b></td><td><b>「位置偏移超差」</b></td></tr>
+            <tr><td>换批次/换材料</td><td>阈值不再合适</td></tr>
+          </tbody>
+        </table>
+        <div class="mtx-note">
+          ★ 最后两行最容易误判：<b>架子松了会报成大量 NG，停机排查两小时发现是螺丝。</b>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="sub-h">维护周期（业内常见做法，非硬性标准）</h3>
+    <div class="grade-tab">
+      <table>
+        <thead><tr><th>周期</th><th>做什么</th><th>谁做 / 多久</th></tr></thead>
+        <tbody>
+          <tr><td><b>每班 / 每日</b></td><td>目视看画面有无条纹、模糊、亮度异常；看预警</td><td>操作工 · 5–10 分钟</td></tr>
+          <tr><td><b>每周</b></td><td>标准件复检对比基线；清洁镜头与灯罩</td><td>技术员</td></tr>
+          <tr><td><b>每月</b></td><td>查支架螺栓、线缆；看光源亮度相对基线衰减</td><td>技术员</td></tr>
+          <tr><td><b>每季 / 半年</b></td><td>全参数复核、更新光源补偿系数（<b>测量类才重标定</b>）</td><td>工程师</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="lead-note" style="margin-top:14px">
+      <b>周期没有统一答案</b> —— 先按经验设，再用数据修正：记录每次校准前后的偏差量，
+      长期偏差小就延长，偏差增长快就缩短。
+    </p>
+
+    <h3 class="sub-h">我们做到什么程度（含一条实测发现）</h3>
+    <div class="grid grid-3">
+      <div class="cell">
+        <h3>✅ 已有：基线 + 漂移告警</h3>
+        <p>
+          用良品建基线，之后每批跟基线比。<b>偏移超容差就报警，并直接告诉现场先查哪里</b>
+          —— 不是给个百分比，是给检查顺序。
+        </p>
+      </div>
+      <div class="cell">
+        <h3>⚠️ 实测发现：原来的指标抓不住光源老化</h3>
+        <p>
+          把良品压暗 25%，<b>八维指标一个都没动</b> ——
+          PCS 是比值，等比压暗时分子分母同时变小。<br>
+          已补一条测<b>绝对亮度</b>的指标，现在能检出（212 → 159）。
+        </p>
+      </div>
+      <div class="cell">
+        <h3>❌ 还没有：标准件自动定时复检</h3>
+        <p>
+          业界更高级的做法是内置标准件、按节拍自动比对。
+          我们靠<b>人工跑一次 baseline check</b>，
+          自动化这步还没做，不装作有。
+        </p>
+      </div>
+    </div>
+
+    <div class="honest" style="margin-top:20px">
+      <h3>跟客户怎么说（三句）</h3>
+      <ul>
+        <li><b>「要定期校准吗？」</b> → 不用标定。但开机要用您这批良品建基线，
+            长期要有人看趋势 —— 光源会老化、镜头会脏、架子会松。</li>
+        <li><b>「多久维护一次？」</b> → 每班看一眼画面，每周清洁，每月查支架和光源。
+            一个技术员十几分钟。真正费时间的是不维护导致停机排查。</li>
+        <li><b>「用久了会不会不准？」</b> → 会漂移，但不会突然失效。
+            所以我们做的是<b>盯着漂移</b>，而不是假设它永远不变。
+            跟验码器定期校准是同一个道理，只是我们不用买校准卡 ——
+            用您自己的良品当基准。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
 <!-- ═══════════ 流程示例 ═══════════ -->
 <section class="sec" id="pipeline">
   <div class="wrap">
@@ -1283,10 +1392,11 @@
       <div>
         <h4>文档</h4>
         <ul>
-          <li><a href="/docs/">全部七份</a></li>
+          <li><a href="/docs/">全部八份</a></li>
           <li><a href="/docs/ARCHITECTURE">架构说明</a></li>
           <li><a href="/docs/QUALITY-STANDARDS">质量与标准</a></li>
           <li><a href="/docs/VERIFIER-INTEGRATION">验码器对接</a></li>
+          <li><a href="/docs/CALIBRATION-MAINTENANCE">校准与维护</a></li>
           <li><a href="/docs/PORTING">移植指南</a></li>
           <li><a href="/docs/CAPABILITY-GAPS">能力缺口</a></li>
         </ul>

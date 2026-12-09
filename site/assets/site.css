@@ -690,12 +690,14 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
 }
 .mtab tbody tr:last-child td { border-bottom: none; }
 .mtab td:first-child { color: var(--c-text); }
-.mtab.wide td:nth-child(2) { white-space: nowrap; }
+.mtab.wide td:nth-child(2) { white-space: normal; }
 .mtab.wide td:nth-child(3) { font-size: 12px; color: var(--c-faint); }
 .ms { font-family: var(--mono); font-size: 11px; white-space: nowrap; }
 .ms.ok { color: var(--c-signal); }
 .ms.no { color: var(--c-warn); }
-.ms.x  { color: var(--c-faint); text-decoration: line-through; }
+/* "不需要"不是"错误"，别用删除线+最暗色 —— 会读不清。
+   用暗一点的正文色，靠 ✔/✗ 符号区分就够。 */
+.ms.x  { color: var(--c-dim); }
 .mtx-note {
   padding: 11px 16px; border-top: 1px solid var(--c-line2);
   font-size: 12px; color: var(--c-faint); line-height: 1.7;
@@ -970,7 +972,16 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
   .path-grid { grid-template-columns: 1fr; }
   .road { grid-template-columns: 1fr; }
   /* 表格在小屏改成可横向滑动，而不是把字挤成竖排 */
-  .mtx .mtab, .qreport .qtab { min-width: 460px; }
+  /* 只有两列的表格在手机上不该横滑 —— 改成块布局，一行一块 */
+  .mtx .mtab { min-width: 0; display: block; }
+  .mtx .mtab thead { display: none; }
+  .mtx .mtab tbody, .mtx .mtab tr { display: block; }
+  .mtx .mtab tr { padding: 10px 16px; border-bottom: 1px solid var(--c-line); }
+  .mtx .mtab tr:last-child { border-bottom: none; }
+  .mtx .mtab td { display: block; padding: 0; border: none; white-space: normal; }
+  .mtx .mtab td:first-child { margin-bottom: 5px; }
+  .mtx .mtab.wide td:nth-child(2) { margin-bottom: 3px; }
+  .qreport .qtab { min-width: 460px; }
   .mtx { overflow-x: auto; }
   .qr-foot { flex-direction: column; align-items: flex-start; }
   .specimen { grid-template-columns: 1fr; }

@@ -256,6 +256,108 @@ def cmd_grading(args) -> int:
     return 0
 
 
+def cmd_baseline(args) -> int:
+    """建立或检查基线。
+
+    两个动作：
+      baseline build  用一批良品图建基线
+      baseline check  拿当前指标跟基线比，报漂移
+
+    存在的理由：系统原来有阈值但没有基准。阈值是固定的，
+    光源老化 13% 也照样判 ok —— 部署后第一个月就会出事。
+    """
+    from .capabilities.baseline import Baseline
+    from .capabilities.quality import evaluate
+
+    if args.action == "check":
+        base = Baseline.load(args.file)
+        if base is None:
+            print(f"找不到基线文件：{args.file}", file=sys.stderr)
+            print("先跑：codeqc baseline build 图1 图2 ... --out " + args.file,
+                  file=sys.stderr)
+            return 1
+
+        print(f"基线：{args.file}")
+        print(f"  建立于 {base.built_at}　样本 {base.sample_count} 件"
+              f"　材质 {base.substrate}")
+        if base.note:
+            print(f"  ⚠ {base.note}")
+        print()
+
+        cur: dict[str, float] = {}
+        for path in args.images:
+            img = _load_image(path)
+            if img is None:
+                continue
+            rep = evaluate(gray=img, lines=[])
+            for m in rep.metrics:
+                if m.value is not None:
+                    cur.setdefault(m.key, []).append(float(m.value))
+        if not cur:
+            print("这一批没有算出任何指标，无法比对", file=sys.stderr)
+            return 1
+        cur = {k: sum(v) / len(v) for k, v in cur.items()}
+
+        drifts = base.check(cur)
+        if not drifts:
+            print(f"✅ 无明显漂移（{len(cur)} 个指标都在容差内）")
+            return 0
+
+        print(f"⚠ 检出 {len(drifts)} 项漂移：\n")
+        for d in drifts:
+            arrow = "↓" if d["drift"] < 0 else "↑"
+            print(f"  {d['key']:20s} 基线 {d['baseline']:.3f} → 现在 {d['current']:.3f}"
+                  f"　{arrow} {abs(d['drift']):.1%}（容差 {d['allowed']:.0%}）")
+            print(f"  {'':20s} 级别 {d['severity']}")
+            print(f"  {'':20s} 先查：{d['hint']}")
+            print()
+        return 2
+
+    # build
+    from .capabilities.quality import QualityReport
+    reps: list[QualityReport] = []
+    for path in args.images:
+        img = _load_image(path)
+        if img is None:
+            print(f"跳过（读不出）：{path}", file=sys.stderr)
+            continue
+        reps.append(evaluate(gray=img, lines=[], substrate=args.substrate))
+    if not reps:
+        print("没有可用图像，无法建立基线", file=sys.stderr)
+        return 1
+
+    base = Baseline.build(reps, substrate=args.substrate)
+    base.save(args.file)
+
+    print(f"已建立基线 → {args.file}")
+    print(f"  样本 {base.sample_count} 件　指标 {len(base.items)} 个")
+    if base.note:
+        print(f"  ⚠ {base.note}")
+    print()
+    print(f"{'指标':<22}{'p10':>9}{'中位':>9}{'p90':>9}{'样本':>7}")
+    print("─" * 60)
+    for k, v in base.items.items():
+        print(f"{k:<22}{v.p10:>9.3f}{v.p50:>9.3f}{v.p90:>9.3f}{v.n:>7}")
+    print()
+    print("★ 基线必须用良品建立。混进不良品会把基线拉低，之后真出问题也报不出来。")
+    return 0
+
+
+def _load_image(path):
+    """读图，支持中文路径。"""
+    try:
+        import cv2
+        import numpy as np
+        from pathlib import Path
+        p = Path(path)
+        if not p.exists():
+            return None
+        return cv2.imdecode(np.frombuffer(p.read_bytes(), np.uint8),
+                            cv2.IMREAD_COLOR)
+    except Exception:
+        return None
+
+
 def cmd_verifier(args) -> int:
     """说明验码器对接的三种路径，以及我们现在处在哪一条。
 
@@ -380,6 +482,16 @@ def main(argv: list[str] | None = None) -> int:
                      help="只看某一类（oned/twod/dpm/text）")
     p_g.add_argument("--json", action="store_true", help="额外输出 JSON")
     p_g.set_defaults(func=cmd_grading)
+
+    p_b = sub.add_parser("baseline",
+                         help="建立/检查基线（衡量长期漂移，不是标定）")
+    p_b.add_argument("action", choices=["build", "check"],
+                     help="build=用良品建基线，check=跟基线比漂移")
+    p_b.add_argument("images", nargs="+", help="图像路径（build 用良品，check 用当前批）")
+    p_b.add_argument("--file", default="baseline.json", help="基线文件，默认 baseline.json")
+    p_b.add_argument("--substrate", default="", choices=["", "print", "dpm"],
+                     help="材质口径")
+    p_b.set_defaults(func=cmd_baseline)
 
     a = ap.parse_args(argv)
     try:

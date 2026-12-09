@@ -31,6 +31,11 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://codeqc.net/docs/CALIBRATION-MAINTENANCE</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://codeqc.net/docs/PORTING</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>

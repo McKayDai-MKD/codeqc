@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>校准与维护 · codeqc 文档</title>
+<meta name="description" content="要不要校准、多久维护一次、业界怎么做">
+<link rel="canonical" href="https://codeqc.net/docs/CALIBRATION-MAINTENANCE">
+<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">文档</span>
+    </div>
+    <nav class="nav">
+      <a href="/">首页</a>
+      <a href="DIFFICULTIES">四个难点</a>
+      <a href="ARCHITECTURE">架构</a>
+      <a href="QUALITY-STANDARDS">质量与标准</a>
+      <a href="VERIFIER-INTEGRATION">验码器对接</a>
+      <a href="CALIBRATION-MAINTENANCE" class="on">校准与维护</a>
+      <a href="PORTING">板型移植</a>
+      <a href="UI-DESIGN">界面设计</a>
+      <a href="CAPABILITY-GAPS">能力缺口</a>
+    </nav>
+  </div>
+</header>
+
+<div class="docs-wrap">
+  <aside class="docs-side">
+    <div class="side-title">本页目录</div>
+    <ul class="side-toc">
+      <li><a href="#0-三句话回答" class="d2">0. 三句话回答</a></li>
+      <li><a href="#1-先分清三件被混为一谈的事" class="d2">1. 先分清三件被混为一谈的事</a></li>
+      <li><a href="#2-为什么产线相机的漂移必须管" class="d2">2. 为什么产线相机的"漂移"必须管</a></li>
+      <li><a href="#3-我们系统里已有-vs-缺什么" class="d2">3. 我们系统里已有 vs 缺什么</a></li>
+      <li><a href="#31-已具备" class="d3">3.1 已具备</a></li>
+      <li><a href="#32-缺的关键一环基线" class="d3">3.2 缺的关键一环：<b>基线</b></a></li>
+      <li><a href="#33-缺的另外几项" class="d3">3.3 缺的另外几项</a></li>
+      <li><a href="#4-业界怎么做这是你问的重点" class="d2">4. 业界怎么做（这是你问的重点）</a></li>
+      <li><a href="#41-维护周期业内常见做法非硬性标准" class="d3">4.1 维护周期（业内常见做法，非硬性标准）</a></li>
+      <li><a href="#42-判据用数据不用眼睛" class="d3">4.2 判据用数据，不用眼睛</a></li>
+      <li><a href="#43-更高级的做法把定期校准升级成持续监控" class="d3">4.3 更高级的做法：把"定期校准"升级成"持续监控"</a></li>
+      <li><a href="#44-一个真实事故值得记住" class="d3">4.4 一个真实事故（值得记住）</a></li>
+      <li><a href="#45-实测发现八维指标测不出光源老化" class="d2">4.5 ★ 实测发现：八维指标测不出光源老化</a></li>
+      <li><a href="#修法加一条测绝对亮度的指标" class="d3">修法：加一条测绝对亮度的指标</a></li>
+      <li><a href="#5-我们该怎么做按优先级" class="d2">5. 我们该怎么做（按优先级）</a></li>
+      <li><a href="#6-部署时的实际流程车间版" class="d2">6. 部署时的实际流程（车间版）</a></li>
+      <li><a href="#7-该跟客户怎么说" class="d2">7. 该跟客户怎么说</a></li>
+      <li><a href="#8-待确认不能凭空说" class="d2">8. 待确认（不能凭空说）</a></li>
+    </ul>
+  </aside>
+
+  <article class="docs-body">
+    <div class="docs-kicker">docs / CALIBRATION-MAINTENANCE.md</div>
+<h1 id="部署校准与长期维护">部署、校准与长期维护</h1>
+<blockquote>2026-12-09 ｜ 起因：被问「这种硬件嵌入式系统是不是要启动时校准？是不是还要定期校准维护？业界怎么做的？」</blockquote>
+<hr>
+<h2 id="0-三句话回答">0. 三句话回答</h2>
+<ol>
+<li><b>不需要"启动时校准"</b> —— 我们用的产线相机没有需要标定的机械参数。</li>
+<li><b>但必须"启动时建立基线"</b> —— 这是两个完全不同的概念。</li>
+<li><b>必须定期维护，而且比校准更重要的是"持续监控漂移"。</b></li>
+</ol>
+<blockquote>最关键的认知：<b>机器视觉不会疲劳，但会漂移。</b> 工业现场最常见的误解，就是把视觉系统当成"装上去就一劳永逸"。</blockquote>
+<hr>
+<h2 id="1-先分清三件被混为一谈的事">1. 先分清三件被混为一谈的事</h2>
+<p>很多人把这三个混着叫"校准"，其实完全不同：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>术语</th>
+<th>做什么</th>
+<th>我们需不需要</th>
+</tr></thead><tbody>
+<tr>
+<td><b>标定（Calibration）</b></td>
+<td>求相机的内参、畸变系数、像素当量（1 像素 = 多少 mm）</td>
+<td><b>只有做尺寸测量才需要</b>。我们做的是判定不是测量，<b>不需要</b></td>
+</tr>
+<tr>
+<td><b>校准（Calibration，验码器语境）</b></td>
+<td>用灰阶校准卡把反射率对齐到物理基准</td>
+<td><b>只有出合规等级才需要</b>。我们不做，见 <code>QUALITY-STANDARDS.md</code></td>
+</tr>
+<tr>
+<td><b>基线（Baseline）</b></td>
+<td>记录"良品长什么样"的参考值，用来判断后续是否偏移</td>
+<td>✅ <b>必须做，而且是启动时第一件事</b></td>
+</tr>
+</tbody></table></div>
+<p><b>所以我们实际需要的是：基线 + 漂移监控。</b> 不是标定，也不是验码器那种校准。</p>
+<hr>
+<h2 id="2-为什么产线相机的漂移必须管">2. 为什么产线相机的"漂移"必须管</h2>
+<p>系统状态会随时间缓慢劣化，来源有五个（业内总结，非我们实测）：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>漂移来源</th>
+<th>机制</th>
+<th>对喷码检测的影响</th>
+</tr></thead><tbody>
+<tr>
+<td><b>光源老化</b></td>
+<td>LED 光通量随使用衰减。标称 5 万小时，但<b>环境温度超 40℃ 时光衰快 2–3 倍</b>，50–60℃ 下 1 万小时就可能掉到初始的 70% 以下</td>
+<td>对比度整体下降 → PCS 悄悄变低 → 误判成"喷码变淡"</td>
+</tr>
+<tr>
+<td><b>镜头/保护玻璃污染</b></td>
+<td>灰尘、油污形成固定暗点或散射</td>
+<td>局部区域指标异常 → 误判成"断笔"或"脏印"</td>
+</tr>
+<tr>
+<td><b>相机温漂</b></td>
+<td>传感器响应特性随温度微弱变化</td>
+<td>灰度均值整体偏移</td>
+</tr>
+<tr>
+<td><b>机械偏移</b></td>
+<td>振动、热胀冷缩让相机/光源/工件的相对位置变</td>
+<td>位置偏移指标越界（<b>这条最容易误判</b>，其实是架子松了）</td>
+</tr>
+<tr>
+<td><b>算法/环境适配</b></td>
+<td>换批次、换材料、换环境光</td>
+<td>原本的阈值不再合适</td>
+</tr>
+</tbody></table></div>
+<p>★ <b>注意最后两行的共性</b>：它们会<b>伪装成产品质量问题</b>。 架子松了 → 位置偏移 F 级 → 系统判大量 NG → 停机排查两小时 → 发现是螺丝。 这是部署后最典型的"假故障"。</p>
+<hr>
+<h2 id="3-我们系统里已有-vs-缺什么">3. 我们系统里已有 vs 缺什么</h2>
+<h3 id="31-已具备">3.1 已具备</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>能力</th>
+<th>状态</th>
+</tr></thead><tbody>
+<tr>
+<td>原子升级 + 断电三阶段回滚</td>
+<td>✅ 有</td>
+</tr>
+<tr>
+<td>SQLite 双表（明细 7 天 + 小时聚合 2 年）</td>
+<td>✅ 有</td>
+</tr>
+<tr>
+<td>八维指标趋势（滑动均值 + 斜率）</td>
+<td>✅ 有</td>
+</tr>
+<tr>
+<td>遥测（独立进程，主进程崩溃仍存活）</td>
+<td>✅ 有</td>
+</tr>
+</tbody></table></div>
+<h3 id="32-缺的关键一环基线">3.2 缺的关键一环：<b>基线</b></h3>
+<p>现在系统能算指标、能看趋势，但<b>没有"跟什么比"的基准</b>。</p>
+<p>后果很具体：</p>
+<ul>
+<li>现场看到 PCS = 0.72，判 ok。</li>
+<li>但良品开机时是 0.83。<b>已经掉了 13%，系统不知道。</b></li>
+<li>因为阈值是固定的（warn=0.45），不管基线漂到哪，都照样判 ok。</li>
+</ul>
+<p><b>这是部署后第一个月就会出的事，不是理论风险。</b></p>
+<h3 id="33-缺的另外几项">3.3 缺的另外几项</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>项</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>标准件自动复检</td>
+<td>定时（如每 30 分钟）拿一张基准图跑一遍，看指标是否偏移</td>
+</tr>
+<tr>
+<td>光源亮度监控</td>
+<td>图像灰度均值 / 背景亮度的长周期趋势</td>
+</tr>
+<tr>
+<td>参数变更记录</td>
+<td>谁在什么时候改了阈值，改前改后是什么</td>
+</tr>
+<tr>
+<td>漂移趋势预警</td>
+<td>指数量平滑预测，而不是等越界才报</td>
+</tr>
+</tbody></table></div>
+<hr>
+<h2 id="4-业界怎么做这是你问的重点">4. 业界怎么做（这是你问的重点）</h2>
+<h3 id="41-维护周期业内常见做法非硬性标准">4.1 维护周期（业内常见做法，非硬性标准）</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>周期</th>
+<th>做什么</th>
+<th>谁做</th>
+</tr></thead><tbody>
+<tr>
+<td><b>每班次 / 每日</b></td>
+<td>目视检查成像（有无条纹、模糊、亮度异常）；看预警日志</td>
+<td>操作工，5–10 分钟</td>
+</tr>
+<tr>
+<td><b>每周</b></td>
+<td>用标准件复检一遍，对比基线；清洁镜头和光源罩</td>
+<td>技术员</td>
+</tr>
+<tr>
+<td><b>每月</b></td>
+<td>检查支架螺栓、线缆；用标准灰卡校验灰度；看光源亮度对比初始基线的衰减</td>
+<td>技术员</td>
+</tr>
+<tr>
+<td><b>每季度 / 半年</b></td>
+<td>全参数复核、重做标定（<b>仅测量类项目</b>）、更新光源补偿系数</td>
+<td>工程师</td>
+</tr>
+</tbody></table></div>
+<p>★ 关键一句：<b>周期没有统一答案，先按经验设，再用数据修正。</b> 记录每次校准前后的偏差量 —— 长期偏差小就延长周期，偏差增长快就缩短。</p>
+<h3 id="42-判据用数据不用眼睛">4.2 判据用数据，不用眼睛</h3>
+<p>业内标准做法，也是我们该照抄的：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>判据</th>
+<th>标准</th>
+</tr></thead><tbody>
+<tr>
+<td>重复性验证</td>
+<td>标准件连续测 30 次，<b>3σ &lt; 目标精度的 1/3</b></td>
+</tr>
+<tr>
+<td>标准件比对</td>
+<td>像素当量偏差 &lt; ±0.5%（测量类）</td>
+</tr>
+<tr>
+<td>SPC 控制图</td>
+<td>无出界点、无连续 7 点同侧</td>
+</tr>
+<tr>
+<td>检测类稳定性</td>
+<td>同一标准件 100 次重复检测，<b>误判率必须为 0</b></td>
+</tr>
+</tbody></table></div>
+<p>★ 最后一条对我们是可执行的：<b>拿良品图跑 100 次，必须 100 次都判 ok。</b> 如果做不到，说明流程里有随机性（比如自动定位不稳），这本身就是缺陷。</p>
+<h3 id="43-更高级的做法把定期校准升级成持续监控">4.3 更高级的做法：把"定期校准"升级成"持续监控"</h3>
+<p>这是业界正在走的方向，也是我们该做的：</p>
+<blockquote>在设备内内置标准件，按固定节拍自动拍摄并比对； 监控光源亮度、图像均值、对比度等关键指标； 超阈值自动报警，提示维护。</blockquote>
+<p>好处很直接：<b>不等月度检查，第一时间发现漂移。</b></p>
+<h3 id="44-一个真实事故值得记住">4.4 一个真实事故（值得记住）</h3>
+<blockquote>某项目产线技术员为提高直通率，一个月内把检测阈值从 128 逐步调到 80。 每调一次当时误判确实少了，但漏判越来越多，直到客户投诉才发现。</blockquote>
+<p><b>教训：参数变更必须有版本记录。</b> 否则"温水煮青蛙"式的漂移没人发现。 这也解释了我们为什么要做 §3.3 里的"参数变更记录"。</p>
+<hr>
+<h2 id="45-实测发现八维指标测不出光源老化">4.5 ★ 实测发现：八维指标测不出光源老化</h2>
+<p>2026-12-09 做验证时把一张良品整体压暗 25%（均值 196.9 → 147.3，模拟光源老化）， <b>八维指标一个都没动</b>。</p>
+<p><b>原因</b>：PCS 是 <code>(light - dark) / light</code> 的<b>比值</b>，整体等比压暗时 分子分母同时变小，比值不变。锐度、连续性、载墨量同理，都是相对量。</p>
+<p><b>后果很严重</b>：光源慢慢老化，所有指标照样全绿，直到彻底看不见才出事。 而这恰恰是工业现场<b>最常见的漂移来源</b>（LED 光衰、灯罩积灰）。</p>
+<h3 id="修法加一条测绝对亮度的指标">修法：加一条测绝对亮度的指标</h3>
+<p>新增 <code>illumination_level</code>（照明水平）：取 ROI 里背景部分的灰度中位数。 直接反映"照到工件上的光有多亮"，随光源老化单调下降。</p>
+<p>实测结果：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>图</th>
+<th>照明水平</th>
+<th>八维指标</th>
+</tr></thead><tbody>
+<tr>
+<td>良品</td>
+<td>212</td>
+<td>全绿</td>
+</tr>
+<tr>
+<td>压暗 25%</td>
+<td><b>159</b></td>
+<td><b>全绿（测不出）</b></td>
+</tr>
+</tbody></table></div>
+<p>加上这条之后，压暗 25% 被正确检出，且提示直接指向光源：</p>
+<pre><code>illumination_level  跌 -25.0%  级别=medium
+→ 照明变暗：先查光源（LED 光衰、灯罩积灰、驱动电流）。
+  这是光源老化的直接证据，不是产品质量问题</code></pre>
+<blockquote>★ 这条是<b>绝对量</b>，跨设备不可比（不同相机、曝光、材质都不同）， 只能跟<b>同一台设备的基线</b>比。这不是缺陷 —— 验码器靠校准卡把绝对值 锚定到物理基准，我们没校准卡，只能自比。但"自比"已足够发现光源衰减。</blockquote>
+<hr>
+<h2 id="5-我们该怎么做按优先级">5. 我们该怎么做（按优先级）</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>顺序</th>
+<th>做什么</th>
+<th>前置</th>
+<th>工作量</th>
+</tr></thead><tbody>
+<tr>
+<td><b>1</b></td>
+<td><b>基线快照</b>：良品跑一遍存为基线，之后每次都跟基线比</td>
+<td>无</td>
+<td>1–2 天</td>
+</tr>
+<tr>
+<td><b>2</b></td>
+<td><b>漂移告警</b>：任一指标相对基线偏移 &gt; X% 就报警（而不是等越界）</td>
+<td>1</td>
+<td>1 天</td>
+</tr>
+<tr>
+<td><b>3</b></td>
+<td><b>标准件自检</b>：定时自动跑基准图，结果进日志</td>
+<td>1</td>
+<td>1–2 天</td>
+</tr>
+<tr>
+<td>4</td>
+<td>参数变更记录（谁/何时/改前后）</td>
+<td>无</td>
+<td>半天</td>
+</tr>
+<tr>
+<td>5</td>
+<td>光源亮度长期趋势（从图像本身提取，不用加传感器）</td>
+<td>1</td>
+<td>1 天</td>
+</tr>
+<tr>
+<td>6</td>
+<td>重复性自检（良品 100 次必须 100 次 OK）</td>
+<td>1</td>
+<td>半天</td>
+</tr>
+</tbody></table></div>
+<blockquote>★ 3 和 5 都<b>不需要加任何硬件</b> —— 从已有图像里就能提。 这对"零安装、零配置"的定位很重要：不做需要用额外传感器的方案。</blockquote>
+<hr>
+<h2 id="6-部署时的实际流程车间版">6. 部署时的实际流程（车间版）</h2>
+<pre><code>到现场 →
+  装相机、调焦、调光（这一步必须现场目视确认）
+    ↓
+  拿 20–30 件良品跑一遍  ← 这是"建立基线"，不是校准
+    ↓
+  看指标分布：如果离散很大，说明光照或定位不稳，先解决再继续
+    ↓
+  设定阈值（默认值 + 现场数据微调，记录改动）
+    ↓
+  拿 5–10 件已知不良品验证：能不能检出、是否误判
+    ↓
+  开机运行，前 3 天重点看告警 ← 头几天最容易暴露安装问题</code></pre>
+<p><b>这套流程里没有"校准"这一步。</b> 有的是"建基线"和"验证检出能力"。</p>
+<hr>
+<h2 id="7-该跟客户怎么说">7. 该跟客户怎么说</h2>
+<blockquote><b>"这设备要定期校准吗？"</b> → "不用标定。但有两件事必须做：一是开机时用您这批良品建个基线； 二是长期要有人看趋势 —— 光源会老化、镜头会脏、架子会松， 这些都会让指标慢慢偏移。我们会自动报警，但需要人去清洁和紧固。"</blockquote>
+<blockquote><b>"多久维护一次？"</b> → "每班看一眼画面，每周清洁一次，每月检查支架和光源。 加起来一个技术员十几分钟。真正费时间的是不维护导致停机排查。"</blockquote>
+<blockquote><b>"会不会用久了就不准了？"</b> → "会漂移，但不会突然失效。所以我们做的是<b>盯着漂移</b>， 而不是假设它永远不变。这跟验码器要定期校准是同一个道理， 只是我们的手段轻得多 —— 不用买校准卡，用您自己的良品当基准。"</blockquote>
+<p>★ 最后那句是关键：<b>用客户的良品当基准，不需要额外买任何东西。</b> 这是零成本方案，也是我们能跟"要买校准卡"的传统视觉方案区分开的地方。</p>
+<hr>
+<h2 id="8-待确认不能凭空说">8. 待确认（不能凭空说）</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>项</th>
+<th>状态</th>
+</tr></thead><tbody>
+<tr>
+<td>现场实际光源衰减速度</td>
+<td>❌ 没实测。上面引的"1 万小时掉到 70%"是业内通用数据，不是我们现场的</td>
+</tr>
+<tr>
+<td>相机温漂幅度</td>
+<td>❌ 未测。需要连续记录 24 小时灰度均值</td>
+</tr>
+<tr>
+<td>重复性（3σ）</td>
+<td>❌ 未测。要用真实良品跑 30 次</td>
+</tr>
+<tr>
+<td>维护周期最终值</td>
+<td>❌ 要先有基线数据才能定，现在定就是拍脑袋</td>
+</tr>
+</tbody></table></div>
+<blockquote>★ 这四项都需要<b>一个真实客户现场</b>才能测。没数据之前， 上面所有周期都只是"业内经验值"，不能写进验收文件。</blockquote>
+  </article>
+</div>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+
+
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.side-toc a'));
+  if (!links.length) return;
+  var targets = links.map(function (a) {
+    return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function sync() {
+    ticking = false;
+    var line = 120, cur = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].getBoundingClientRect().top <= line) cur = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
+
+  // 手机上目录会占满一屏，默认收起，点标题展开
+  var side = document.querySelector('.docs-side');
+  var title = document.querySelector('.side-title');
+  if (side && title && window.matchMedia('(max-width: 900px)').matches) {
+    side.setAttribute('data-open', '0');
+    title.addEventListener('click', function () {
+      side.setAttribute('data-open', side.getAttribute('data-open') === '0' ? '1' : '0');
+    });
+  }
+})();
+</script>
+</body>
+</html>
