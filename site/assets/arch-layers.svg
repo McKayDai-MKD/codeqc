@@ -34,7 +34,7 @@
 
   <!-- ③ 能力层 -->
   <rect class="lyr" x="24" y="174" width="852" height="228"/>
-  <text class="lb ky" x="44" y="196">③ CAPABILITY · 能力单元（9 个，独立可用、独立测试）</text>
+  <text class="lb ky" x="44" y="196">③ CAPABILITY · 能力单元（10 个，独立可用、独立测试）</text>
 
   <!-- 左列 -->
   <text class="mono ln" x="44" y="220">camera</text>
@@ -122,5 +122,5 @@
   <text class="lb sd" x="24" y="752">图例</text>
   <text class="lb ok" x="72" y="752">✅ 已实现并测试</text>
   <text class="lb no" x="220" y="752">⚠ 部分实现 / 未实现（会明确报错）</text>
-  <text class="lb sd" x="24" y="770">能力单元 9 个；未实现的都在 README 与 #honest 里列明</text>
+  <text class="lb sd" x="24" y="770">能力单元 10 个；未实现的都在 README 与 #honest 里列明</text>
 </svg>

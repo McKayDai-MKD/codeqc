@@ -146,18 +146,39 @@ def cmd_quality(args) -> int:
             ref = {"x": parts[0], "y": parts[1],
                    "tol_px": parts[2] if len(parts) > 2 else 12}
 
-    rep = evaluate(gray=img, lines=lines, ref_box=ref, auto_roi=not args.no_auto_roi)
+    rep = evaluate(gray=img, lines=lines, ref_box=ref, auto_roi=not args.no_auto_roi,
+                   scenario=args.scenario, substrate=args.substrate)
 
-    print(f"{'指标':<16}{'值':>10}  状态   说明")
-    print("─" * 78)
+    sub_name = {"print": "印刷基材（纸/塑料）", "dpm": "直接标刻（金属/激光）"}.get(
+        rep.substrate, rep.substrate)
+    print(f"材质口径：{sub_name}")
+    print()
+
+    print(f"{'指标':<16}{'值':>10}  {'级':^3} 状态   说明")
+    print("─" * 84)
     for m in rep.metrics:
         v = "  —  " if m.value is None else f"{m.value:.3f}"
-        g = "" if m.grade is None else f"  ({m.grade:.1f}/4)"
-        print(f"{m.label:<16}{v:>10}{g}  {m.state:<5} {m.note}")
+        g = m.letter if m.grade is not None else "—"
+        print(f"{m.label:<16}{v:>10}  {g:^3} {m.state:<5} {m.note}")
+    print("─" * 84)
 
-    print("─" * 78)
-    ov = "—" if rep.overall is None else f"{rep.overall:.1f} / 4.0"
+    from .capabilities.quality import ACCEPT_THRESHOLDS
+    ov = "—" if rep.overall is None else f"{rep.overall:.1f} ({rep.letter})"
     print(f"总等级：{ov}    判定：{rep.verdict}")
+
+    if rep.scenario in ACCEPT_THRESHOLDS:
+        need = ACCEPT_THRESHOLDS[rep.scenario][0]
+        meets = {True: "达标 ✅", False: "不达标 ❌", None: "无法判定（缺等级）"}[rep.meets]
+        print(f"场景：{rep.scenario}（{ACCEPT_THRESHOLDS[rep.scenario][1]}）"
+              f"　要求 ≥ {need} 级（{rep.threshold_grade:.1f}）　→ {meets}")
+
+    if args.verbose:
+        print("\n标准依凭：")
+        for m in rep.metrics:
+            if m.iso_ref:
+                print(f"  · {m.label}：{m.iso_ref}")
+                if m.claimable:
+                    print(f"    能声称：{m.claimable}")
     if rep.missing:
         # 同一原因往往同时影响好几个指标，按原因归组，别一行行重复
         by_reason: dict[str, list[str]] = {}
@@ -204,6 +225,15 @@ def main(argv: list[str] | None = None) -> int:
                      help="参考位置 x,y[,容差px]，用于算位置偏移")
     p_q.add_argument("--no-auto-roi", action="store_true",
                      help="不自动定位字符区域（只能配合 --ocr 使用）")
+    p_q.add_argument("--scenario", default="",
+                     choices=["", "retail", "pharma", "premium", "export", "udi"],
+                     help="行业场景，给了就按该行业门槛判达标"
+                          "（retail/pharma=C级, premium/udi=B级, export=A级）")
+    p_q.add_argument("--substrate", default="", choices=["", "print", "dpm"],
+                     help="材质口径：print=纸/塑料印刷，dpm=金属激光刻印。"
+                          "不给则自动判断。金属件必须用 dpm，套 15415 无意义")
+    p_q.add_argument("--verbose", "-v", action="store_true",
+                     help="列出每条指标的标准依凭与可声称范围")
     p_q.add_argument("--json", action="store_true", help="额外输出 JSON")
     p_q.set_defaults(func=cmd_quality)
 

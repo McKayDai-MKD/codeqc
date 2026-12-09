@@ -451,18 +451,25 @@
   <div class="wrap">
     <div class="sec-head">
       <span class="sec-kicker">Quality Metrics</span>
-      <h2>不是"合格 / 不合格"，是<em>八个数</em></h2>
+      <h2>不是"合格 / 不合格"，是<em>A 到 F</em></h2>
       <p>
-        只有 OK/NG 二值判定，客户问"差多少"时答不出来。
-        现在每件产品出一份体检单：八个维度分别打分，每项 0–4 级，
-        <b>总等级取最低的那一项</b> —— 一个维度塌了，整件就不算过。
+        只有 OK/NG 二值判定，客户问"差多少、够不够 C 级"时答不出来。
+        现在每件产品出一份体检单：八个维度分别打分，按
+        <b>ISO/IEC 15415 的 A–F 分档</b>评级，
+        <b>总等级取最低那一项</b> —— 一个维度塌了，整件就不算过。
       </p>
+    </div>
+
+    <div class="std-bar">
+      <div class="std-item"><span class="si-k">分级档位</span><span class="si-v">A 4.0 · B 3.5 · C 2.5 · D 1.5 · F 0</span></div>
+      <div class="std-item"><span class="si-k">聚合规则</span><span class="si-v">取所有分项最低值（同 ISO）</span></div>
+      <div class="std-item"><span class="si-k">依据标准</span><span class="si-v">ISO 15415 / 15416 / GB/T 23704 / GB/T 18348 / ISO 30116</span></div>
     </div>
 
     <div class="qreport">
       <div class="qr-head">
         <span class="qr-title">质量体检单</span>
-        <span class="qr-meta">示例：某件金属刻印品 · 有 OCR 结果 · 已标定参考位</span>
+        <span class="qr-meta">示例：某件化妆品盒 · 有 OCR 结果 · 场景=药品追溯</span>
       </div>
       <div class="qtab-wrap">
         <table class="qtab">
@@ -470,13 +477,13 @@
           <tr><th>维度</th><th>测什么</th><th>值</th><th>级</th><th>状态</th></tr>
         </thead>
         <tbody>
-          <tr><td>印刷对比度 <span class="qk">PCS</span></td><td>字与底的反射率差</td><td class="qm">0.830</td><td class="qm">4.0</td><td><span class="qs ok">通过</span></td></tr>
-          <tr><td>边缘锐度</td><td>字边缘糊没糊</td><td class="qm">0.868</td><td class="qm">4.0</td><td><span class="qs ok">通过</span></td></tr>
-          <tr><td>笔画连续性</td><td>断笔、虚印、碎笔画</td><td class="qm">0.998</td><td class="qm">4.0</td><td><span class="qs ok">通过</span></td></tr>
-          <tr><td>载墨量</td><td>墨量够不够（喷头堵塞早期）</td><td class="qm">0.893</td><td class="qm">4.0</td><td><span class="qs ok">通过</span></td></tr>
-          <tr class="bad"><td>OCR 最低置信度</td><td>最不可靠那个字段</td><td class="qm">0.507</td><td class="qm">1.0</td><td><span class="qs ng">不过</span></td></tr>
-          <tr class="bad"><td>字符高度一致性</td><td>同一行内字是否忽大忽小</td><td class="qm">0.192</td><td class="qm">0.0</td><td><span class="qs ng">不过</span></td></tr>
-          <tr class="bad"><td>位置偏移</td><td>整段字相对标准位置偏了多少</td><td class="qm">1771px</td><td class="qm">0.0</td><td><span class="qs ng">不过</span></td></tr>
+          <tr><td>印刷对比度 <span class="qk">PCS</span></td><td>字与底的反射率差</td><td class="qm">0.934</td><td class="qm">A</td><td><span class="qs ok">通过</span></td></tr>
+          <tr><td>边缘锐度</td><td>字边缘糊没糊</td><td class="qm">0.534</td><td class="qm na">—</td><td><span class="qs ok">通过</span></td></tr>
+          <tr><td>笔画连续性</td><td>断笔、虚印、碎笔画</td><td class="qm">0.999</td><td class="qm">A</td><td><span class="qs ok">通过</span></td></tr>
+          <tr><td>载墨量</td><td>墨量够不够（喷头堵塞早期）</td><td class="qm">0.954</td><td class="qm na">—</td><td><span class="qs ok">通过</span></td></tr>
+          <tr><td>OCR 最低置信度</td><td>最不可靠那个字段</td><td class="qm">0.916</td><td class="qm">B</td><td><span class="qs ok">通过</span></td></tr>
+          <tr><td>字符高度一致性</td><td>同一行内字是否忽大忽小</td><td class="qm">0.895</td><td class="qm">B</td><td><span class="qs warn">注意</span></td></tr>
+          <tr class="bad"><td>位置偏移</td><td>整段字相对标准位置偏了多少</td><td class="qm">2034px</td><td class="qm">F</td><td><span class="qs ng">不过</span></td></tr>
           <tr><td>条码可读性</td><td>条码能不能稳定解出</td><td class="qm na">—</td><td class="qm na">—</td><td><span class="qs na">没测</span></td></tr>
         </tbody>
         </table>
@@ -484,53 +491,55 @@
       <div class="qr-foot">
         <div class="qr-verdict">
           <span class="qv-label">总等级</span>
-          <span class="qv-num">0.0</span>
-          <span class="qv-of">/ 4.0</span>
-          <span class="qv-tag ng">不合格</span>
+          <span class="qv-num">F</span>
+          <span class="qv-of">0.0 / 4.0</span>
+          <span class="qv-tag ng">不达标</span>
         </div>
         <p>
-          注意最后一行是<b>「没测」不是「不合格」</b>。缺指标不等于不合格 ——
-          把"没测"当成"不合格"，报告就失去意义了。
+          场景「药品追溯」要求 <b>≥ C 级（2.5）</b>。<br>
+          八项里六项达标，但位置偏移塌到 F —— <b>整件跟着判 F</b>。<br>
+          这是 ISO 的聚合规则，不是我们发明的。
         </p>
       </div>
     </div>
 
     <div class="grid grid-3" style="margin-top:24px">
       <div class="cell">
-        <h3>标准从哪来</h3>
+        <h3>为什么不是"能扫出来就行"</h3>
         <p>
-          <b>ISO/IEC 30116</b> 的印刷对比度 PCS 概念，
-          <b>ISO/IEC 15415 / 15416</b> 的 A–F 分级与「取最低值」聚合规则。
-          每条指标都标了依据等级：<code class="code-inline">standard</code> /
-          <code class="code-inline">derived</code> /
-          <code class="code-inline">heuristic</code>，最后一种不许写进验收报告。
+          扫码枪只读不评。同样的码，手机能扫、产线读码器能扫，
+          但按标准只有 <b>D 级</b> —— 到药店的高速扫码设备上就会失败。
+          <b>这才是客户真正的痛点。</b>
         </p>
       </div>
       <div class="cell">
-        <h3>比单帧值更重要的是趋势</h3>
+        <h3>行业门槛是硬的</h3>
         <p>
-          喷码是<b>渐变失效</b> —— 喷头慢慢堵、墨慢慢少，单帧看不出来。
-          20 件的滑动均值会先掉下来。所以同时给均值和斜率，
-          <b>斜率为负比当前值本身更值得报警</b>。
+          零售 / 药品追溯 <b>≥ C</b>（GB/T 18348 底线）；烟酒医药食品 <b>≥ B</b>；
+          出口 / 汽车航空关键件 <b>要 A</b>。
+          客户要的不是"你这软件好不好"，是"<b>我的货能不能过验收</b>"。
         </p>
       </div>
       <div class="cell">
-        <h3>一条被实测推翻的设计</h3>
+        <h3>金属件必须换口径</h3>
         <p>
-          第一版直接对整张原图算 PCS，三张样品 —— 包括已知看不清的金属刻印 ——
-          <b>全部满分</b>。整图 90% 是背景，测的根本不是字。
-          改成必须先定位到可信字符区域，<b>定位不到就明确拒绝出报告</b>。
+          ISO 15415 是为"黑墨印白纸"写的。钢铝钛上的激光刻印是"灰对灰"，
+          必须走 <b>ISO/IEC TR 29158（DPM）</b>：
+          四种照明、单元对比度 CC、<b>报告要写照明角度</b>。
         </p>
       </div>
     </div>
 
     <div class="honest" style="margin-top:24px">
-      <h3>质量量化的口径纪律</h3>
+      <h3>我们不出 A–F 等级报告（这条必须说清）</h3>
       <ul>
-        <li><b>绝对指标只在标定过的光学条件下有意义。</b>没标定的相机拍出来的数，只能自己跟自己比。</li>
-        <li><b>条码那个数不是 ISO 15416 等级。</b>真等级要标定验码器（固定四向打光 + 反射率基准），软件从一张照片算不出来。别对外这么说。</li>
-        <li><b>清晰度的绝对阈值还没定。</b>需要多档模糊度的实拍样本标定，现在只有 3 张图。</li>
-        <li><b>位置偏移要先标参考位。</b>没标定时该指标返回"—"，不返回 0。</li>
+        <li><b>标准照明做不到。</b>标准要求 D65 6500K / 500–1500lux 或 DPM 四角定向，现场是产线灯。</li>
+        <li><b>没有反射率基准。</b>标定要用灰阶校准板，我们没做。</li>
+        <li><b>相机不合规。</b>标准要 0.25mm 以下孔径、指定波长（660/890nm），我们是普通工业相机 + 白光。</li>
+        <li><b>所以：我们算的是「同一台设备、同一光照下的相对趋势」，不是「符合 XXX 标准的等级」。</b>
+            要出等级报告得用标定验码器，我们可以对接数据，但等级不是我们出的。</li>
+        <li><b>条码那条只近似 Decodability 一项。</b>SC / MOD / EC / Defects / 静区都不算，别对外说"支持 ISO 15415 分级"。</li>
+        <li><b>清晰度的绝对阈值还没定。</b>需要多档模糊度实拍样本，现在只有 3 张图。</li>
       </ul>
     </div>
   </div>
@@ -1065,8 +1074,9 @@
       <div>
         <h4>文档</h4>
         <ul>
-          <li><a href="/docs/">全部四份</a></li>
+          <li><a href="/docs/">全部六份</a></li>
           <li><a href="/docs/ARCHITECTURE">架构说明</a></li>
+          <li><a href="/docs/QUALITY-STANDARDS">质量与标准</a></li>
           <li><a href="/docs/PORTING">移植指南</a></li>
           <li><a href="/docs/CAPABILITY-GAPS">能力缺口</a></li>
         </ul>

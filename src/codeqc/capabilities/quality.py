@@ -93,6 +93,14 @@ class Metric:
     fail: float | None = None       # 低于此值标红
     note: str = ""                  # 人话解释，为什么是这个数
     lower_is_better: bool = False   # True 时「超过阈值」才告警（如位置偏移）
+    # ★ 标准对齐：这条能在业内标准里对到哪个分项。对不上就留空，不硬套。
+    iso_ref: str = ""               # 例："ISO/IEC 30116 PCS"
+    claimable: str = ""             # 能声称到什么程度 / 不能声称什么
+
+    @property
+    def letter(self) -> str:
+        """A/B/C/D/F。没分级就返回 —。"""
+        return to_letter(self.grade)
 
     @property
     def state(self) -> str:
@@ -130,6 +138,10 @@ class QualityReport:
     overall: float | None = None    # 总等级 0.0–4.0，取所有分级指标的最低值
     verdict: str = ""               # ok / warn / fail / na
     missing: list[str] = field(default_factory=list)   # 因为缺输入算不出来的指标
+    substrate: str = "print"        # print（印刷基材）/ dpm（直接标刻·金属）
+    scenario: str = ""              # 按哪个行业场景判的
+    threshold_grade: float | None = None   # 该场景要求的最低等级
+    meets: bool | None = None       # 是否达标（None = 等级缺失）
 
     def add(self, m: Metric) -> None:
         if m.value is None:
@@ -139,28 +151,44 @@ class QualityReport:
     def finish(self) -> "QualityReport":
         """汇总。
 
-        规则（参考 ISO 15415「取最低分级值」的聚合思路）：
+        规则（依据 ISO/IEC 15415 的聚合规则：**取所有分项里的最低等级**）：
 
-        1. **有任一分级指标 < 2.0 → fail**。这是硬规则，一个维度塌了就整件不过。
-        2. 否则取所有分级指标的最小值作为 overall。
-        3. 没有分级指标时，退化为「有没有 fail / warn」。
+        1. 取所有分级指标的最小值作为 overall。
+        2. 换算成 A–F 字母等级（to_letter）。
+        3. 若指定了行业场景，比对业内门槛（ACCEPT_THRESHOLDS）。
+        4. 没有分级指标时，退化为「有没有 fail / warn」。
 
         ★ verdict 只看 ok / warn / fail，**不看 na**。
           缺指标不代表不合格，缺指标记在 missing 里由调用方决定怎么处理。
           2026-12-09 实测：条码没检出（na）就把整件判 fail，那是错的。
+
+        ★ 门槛用 ISO 的档位判，不用连续分数判：
+          C 级是 2.5 不是 2.0，B 级是 3.5 不是 3.0。
+          按连续分数 2.0 判「及格」会跟客户的验收单对不上。
         """
         graded = [m for m in self.metrics if m.grade is not None and m.value is not None]
         self.overall = min((m.grade for m in graded), default=None)
 
+        # 场景门槛
+        if self.scenario in ACCEPT_THRESHOLDS:
+            need_letter = ACCEPT_THRESHOLDS[self.scenario][0]
+            self.threshold_grade = ISO_GRADES[need_letter]
+            self.meets = meets_threshold(self.overall, self.scenario)
+
         if self.overall is not None:
-            if self.overall < 2.0:
+            letter = to_letter(self.overall)
+            # F/D 算不合格，C 算刚好过线（warn），B/A 算良好
+            if letter in ("F", "D"):
                 self.verdict = "fail"
-            elif self.overall < 3.0:
+            elif letter == "C":
                 self.verdict = "warn"
             else:
                 self.verdict = "ok"
             # 硬规则：任一分级指标已 fail，即使最小值算法给出别的结论也判 fail
             if any(m.state == "fail" for m in self.metrics):
+                self.verdict = "fail"
+            # 场景门槛是最终判据：不达标就是 fail，哪怕总分好看
+            if self.meets is False:
                 self.verdict = "fail"
             return self
 
@@ -179,19 +207,44 @@ class QualityReport:
         return {
             "metrics": [m.to_dict() for m in self.metrics],
             "overall": self.overall,
+            "overall_letter": to_letter(self.overall),
             "verdict": self.verdict,
             "missing": self.missing,
+            "substrate": self.substrate,
+            "scenario": self.scenario,
+            "threshold_grade": self.threshold_grade,
+            "meets": self.meets,
         }
 
 
 # ═══════════════════════════════════════════════════════════════════
-# 二、分级映射
+# 二、分级映射（对齐 ISO/IEC 15415 的 A–F 五档）
 # ═══════════════════════════════════════════════════════════════════
 
-def grade_from_ratio(x: float | None, edges: tuple[float, ...] = (0.2, 0.4, 0.6, 0.8)) -> float | None:
-    """把 0–1 的比率映射成 0.0–4.0 的等级（ISO 15415 的 A–F 口径）。
+# ISO/IEC 15415 / 15416 / GB/T 23704 的标准分档：
+#   A = 4.0   B = 3.5   C = 2.5   D = 1.5   F = 0.0
+# 注意这不是等距的 —— C 是 2.5 不是 2.0，D 是 1.5 不是 1.0。
+# 这一点很关键：很多自研分级拍脑袋按 0/1/2/3/4 等距分，跟业内口径对不上，
+# 客户拿报告去对验收单的时候会发现"你说的 C 级跟我理解的 C 级不一样"。
+ISO_GRADES = {"A": 4.0, "B": 3.5, "C": 2.5, "D": 1.5, "F": 0.0}
 
-    edges 是四个分界点：x<e0 → 0.0(D/F 区)，e0≤x<e1 → 1.0，以此类推。
+# 业内实际验收门槛（这才是客户真正关心的数）
+ACCEPT_THRESHOLDS = {
+    "retail":  ("C", "零售 / 商超 / 国内流通 —— GB/T 18348 底线"),
+    "pharma":  ("C", "药品追溯码 —— 行业通行做法"),
+    "premium": ("B", "烟酒 / 医药 / 食品 —— 更稳妥"),
+    "export":  ("A", "出口 / 海关 / 汽车航空关键件"),
+    "udi":     ("B", "医疗器械 UDI（DPM 口径，按 ISO 29158 评）"),
+}
+
+
+def grade_from_ratio(x: float | None,
+                     edges: tuple[float, ...] = (0.2, 0.4, 0.6, 0.8)) -> float | None:
+    """把 0–1 的比率映射成 0.0–4.0 的等级。
+
+    ★ 单位是「级」，不是百分比。映射到 A–F 用 `to_letter()`。
+    edges 是四个分界点，默认 (0.2,0.4,0.6,0.8) 把 0–1 五等分。
+    不同指标的分界点该按标准定，不该一律五等分 —— 见各指标的调用处。
     """
     if x is None or (isinstance(x, float) and math.isnan(x)):
         return None
@@ -200,6 +253,53 @@ def grade_from_ratio(x: float | None, edges: tuple[float, ...] = (0.2, 0.4, 0.6,
         if x < e:
             return float(i)
     return 4.0
+
+
+def to_letter(grade: float | None) -> str:
+    """0.0–4.0 映射到 A/B/C/D/F。
+
+    按 ISO 的分档边界：
+      ≥3.5 → A,  ≥2.5 → B,  ≥1.5 → C,  ≥0.5 → D,  否则 F
+    """
+    if grade is None:
+        return "—"
+    g = float(grade)
+    if g >= 3.5:
+        return "A"
+    if g >= 2.5:
+        return "B"
+    if g >= 1.5:
+        return "C"
+    if g >= 0.5:
+        return "D"
+    return "F"
+
+
+def to_iso_grade(g: float) -> float:
+    """把任意 0–4 的分数吸到最接近的 ISO 档位（4.0/3.5/2.5/1.5/0.0）。
+
+    用于"给出可对照验收单的等级"，而不是连续分数。
+    """
+    letter = to_letter(g)
+    return ISO_GRADES[letter]
+
+
+def meets_threshold(grade: float | None, scenario: str = "pharma") -> bool | None:
+    """这个等级够不够某个场景的行业门槛。
+
+    返回 None 表示等级缺失（不是不合格）。
+    """
+    if grade is None or scenario not in ACCEPT_THRESHOLDS:
+        return None
+    need_letter = ACCEPT_THRESHOLDS[scenario][0]
+    return _GRADE_ORDER[to_letter(grade)] <= _GRADE_ORDER[need_letter]
+
+
+# A 最好、F 最差；数字越小越好。
+# ★ 2026-12-09 抓到的 bug：原来用「满足集合」写，_AT_LEAST["A"]={"A"} 看着对，
+#   但传进去的是 3.5（B 级）却判成满足 —— 因为大小关系写反了。
+#   改用排位比较，逻辑只有一处，不会再反。
+_GRADE_ORDER = {"A": 0, "B": 1, "C": 2, "D": 3, "F": 4, "—": 9}
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -214,6 +314,37 @@ def _to_gray(img: np.ndarray) -> np.ndarray:
     return img
 
 
+def detect_substrate(gray: np.ndarray) -> str:
+    """粗判材质类型，用来决定「该套哪个标准口径」。
+
+    ★ 这一步不是炫技，是必须的：ISO/IEC 15415 是为「黑墨印白纸」写的，
+      假设 90° 固定照明 + 50% 二值阈值。钢/铝/钛上的激光刻印是"灰对灰"，
+      套 15415 算出来的数**在技术上没有意义**，业内应该走
+      ISO/IEC TR 29158（DPM 口径，四种照明、Cell Contrast）。
+
+    判据（都很粗，只为选口径，不参与质量评分）：
+      - 背景中位灰度偏低 + 高光占比小 → 可能是金属件/深色基材
+      - 背景灰度分布宽（纹理重）     → 可能是粗糙金属或铸件
+      - 背景接近纯白、分布窄         → 纸箱/纸盒/塑料，走印刷口径
+
+    返回 "print"（印刷基材）或 "dpm"（直接标刻/金属）。
+    """
+    if gray is None or not isinstance(gray, np.ndarray) or gray.size == 0:
+        return "print"
+    g = _to_gray(gray)
+    med = float(np.median(g))
+    std = float(np.std(g))
+    hi = float(np.mean(g > 240))     # 高光（镜面反射）占比
+    # 金属件：中位灰度低，或纹理重（std 大），或既有高光又有大片暗区
+    if med < 90 or std > 75 or (hi > 0.02 and med < 150):
+        return "dpm"
+    return "print"
+    """roi 支持 (x, y, w, h) 或四点框 [(x1,y1),...]。"""
+    if roi is None:
+        return img
+    if isinstance(roi, (list, tuple)) and len(roi) == 4 and all(isinstance(v, (int, float)) for v in roi):
+        x, y, w, h = (int(v) for v in roi)
+        return img[max(0, y):y + h, max(0, x):x + w]
 def _crop(img: np.ndarray, roi) -> np.ndarray:
     """roi 支持 (x, y, w, h) 或四点框 [(x1,y1),...]。"""
     if roi is None:
@@ -401,7 +532,9 @@ def contrast_pcs(gray: np.ndarray, roi=None) -> Metric:
     return Metric("contrast_pcs", "印刷对比度 PCS", round(pcs, 4), basis=BASIS_STANDARD,
                   grade=grade_from_ratio(pcs, (0.15, 0.30, 0.45, 0.60)),
                   warn=0.45, fail=0.25,
-                  note=f"暗部 {dark:.2f} / 亮部 {light:.2f}（分位数 5–95）")
+                  note=f"暗部 {dark:.2f} / 亮部 {light:.2f}（分位数 5–95）",
+                  iso_ref="ISO/IEC 30116 对比度 PCS（门槛 ≥0.6 推荐）",
+                  claimable="可算 PCS。不能叫 SC（符号反差）或 CC（单元对比度）——测法不同")
 
 
 def edge_sharpness(gray: np.ndarray, roi=None) -> Metric:
@@ -655,11 +788,16 @@ def barcode_grade(grade: float | None, detail: str = "") -> Metric:
     """
     if grade is None:
         return Metric("barcode_grade", "条码可读性", None, basis=BASIS_DERIVED,
-                      note="未检出条码或未启用条码模块")
+                      note="未检出条码或未启用条码模块",
+                      iso_ref="ISO/IEC 15416 / 15415 的 Decodability 分项（近似）",
+                      claimable="不是等级")
     return Metric("barcode_grade", "条码可读性", round(float(grade), 3), basis=BASIS_DERIVED,
                   grade=grade_from_ratio(float(grade), (0.3, 0.5, 0.7, 0.85)),
                   warn=0.70, fail=0.45,
-                  note=detail or "工程近似值，非 ISO 15416 等级")
+                  note=detail or "工程近似值，非 ISO 15416 等级",
+                  iso_ref="ISO/IEC 15416 / 15415 的 Decodability 分项（近似）",
+                  claimable=("只近似 Decodability 一项。SC/MOD/EC/Defects/静区等分项不算；"
+                             "真 A–F 等级必须用标定验码器，我们不声称能出等级"))
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -672,10 +810,27 @@ def evaluate(gray: np.ndarray | None = None,
              ref_box: dict | None = None,
              barcode: dict | None = None,
              enable: list[str] | None = None,
-             auto_roi: bool = True) -> QualityReport:
+             auto_roi: bool = True,
+             scenario: str = "",
+             substrate: str = "") -> QualityReport:
     """算一份体检单。
 
     enable 为 None 表示能算的都算。给了列表就只算列表里的 key。
+
+    ## scenario（行业场景）
+
+    给了就按该行业的业内门槛判（见 ACCEPT_THRESHOLDS）：
+    `retail` C 级 / `pharma` C 级 / `premium` B 级 / `export` A 级 / `udi` B 级。
+    不给就只出等级、不做达标判定。
+
+    ## substrate（材质口径）
+
+    `print`（纸/塑料印刷）或 `dpm`（金属激光刻印/点刻）。留空则自动判断。
+
+    ★ 这个参数不是装饰。ISO/IEC 15415 是为「黑墨印白纸」写的，
+      金属上的激光刻印必须按 ISO/IEC TR 29158（DPM）口径评，
+      用 15415 算出来的数在技术上没有意义。
+      所以报告里会明确标出用的是哪套口径。
 
     ## auto_roi（默认开，别关）
 
@@ -692,6 +847,8 @@ def evaluate(gray: np.ndarray | None = None,
     """
     want = set(enable) if enable else None
     rep = QualityReport()
+    rep.scenario = scenario
+    rep.substrate = substrate or (detect_substrate(gray) if gray is not None else "print")
 
     def on(k: str) -> bool:
         return want is None or k in want
@@ -763,6 +920,14 @@ def evaluate(gray: np.ndarray | None = None,
     if on("barcode_grade"):
         rep.add(barcode_grade((barcode or {}).get("grade"),
                               (barcode or {}).get("detail", "")))
+
+    # DPM 口径提示：金属件上套 15415 是业内明确的错
+    if rep.substrate == "dpm":
+        for m in rep.metrics:
+            if m.key == "contrast_pcs" and m.iso_ref:
+                m.iso_ref = "ISO/IEC TR 29158 单元对比度 CC（DPM 口径，金属件该走这条）"
+                m.claimable = ("金属/激光刻印件：应报 DPM 等级并注明照明角度；"
+                               "误用 ISO 15415 的数值在技术上没有意义")
 
     return rep.finish()
 
