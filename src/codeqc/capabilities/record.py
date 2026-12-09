@@ -204,6 +204,8 @@ class Record(BaseCapability):
         metrics = inputs.get("metrics") or {}
         if not isinstance(metrics, dict):
             metrics = {}
+        # 等级字典（quality 节点输出 metric_grades 时带上）
+        metric_grades = inputs.get("metric_grades") or {}
 
         recipe = str(inputs.get("recipe") or p.get("recipe") or "")
         shift = _shift_of(now) if p.get("shift_auto", True) else str(
@@ -219,6 +221,21 @@ class Record(BaseCapability):
                 import json as _json
                 slim = {k: round(v, 4) for k, v in metrics.items()
                         if isinstance(v, (int, float))}
+                # ★ 等级也一起存（2026-12-09 补）
+                #   只存数值的话，详情页"级"那一列永远是空 ——
+                #   操作工看到的是一堆数字，不知道哪项踩线了。
+                #   等级是 0.0-4.0，round 到 1 位够用。
+                if isinstance(metric_grades, dict):
+                    for gk, gv in metric_grades.items():
+                        if not isinstance(gv, (int, float)):
+                            continue
+                        # ★ 判断的是 "<key>_grade" 在不在，不是 "<key>" ——
+                        #   2026-12-09 写错过一次：写成 `gk not in slim`，
+                        #   而 gk 本身就在 slim 里（它是数值那一项），
+                        #   于是等级一条都没存进去，详情页"级"列全空。
+                        gkey = gk + "_grade"
+                        if gkey not in slim:
+                            slim[gkey] = round(float(gv), 1)
                 # ★ 不能直接对 JSON 字符串切片 —— 切出来半个 JSON 解析会失败，
                 #   整条指标全丢，比不存更糟（看起来像"这件没指标"）。
                 #   2026-12-09 实测：200 个指标时切片 → 读回来是 {}。

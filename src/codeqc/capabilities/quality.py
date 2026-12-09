@@ -228,6 +228,14 @@ class QualityReport:
             "scenario": self.scenario,
             "threshold_grade": self.threshold_grade,
             "meets": self.meets,
+            # ★ 扁平字典，直接喂给 record 模块落库
+            #   （2026-12-09 补：之前只有 list[dict]，下游还得自己转，
+            #    实际就没人转，结果指标一直没进库）
+            "metrics_flat": {m.key: m.value for m in self.metrics
+                             if m.value is not None},
+            "metric_grades": {m.key: m.grade for m in self.metrics
+                              if m.grade is not None},
+            "metric_labels": {m.key: m.label for m in self.metrics},
         }
 
 

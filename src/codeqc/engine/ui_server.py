@@ -132,6 +132,28 @@ class UiState:
         except Exception:
             return []
 
+    def _baseline(self) -> dict:
+        """读基线文件。找不到就返回空 —— 前端拿不到就不显示那一列。
+
+        ★ 不要在这里造一个"默认基线"。假基线会让漂移判断看起来正常，
+          而实际是"根本没建过基线" —— 这比不显示危险得多。
+        """
+        try:
+            from ..capabilities.baseline import Baseline
+            # 依次找几个常见位置：工作目录、logs 目录
+            for cand in (Path("baseline.json"), Path("logs/baseline.json")):
+                if cand.exists():
+                    b = Baseline.load(cand)
+                    if b is not None:
+                        return {"found": True, "file": str(cand),
+                                "built_at": b.built_at,
+                                "sample_count": b.sample_count,
+                                "items": {k: {"p50": v.p50, "n": v.n}
+                                          for k, v in b.items.items()}}
+            return {"found": False}
+        except Exception as e:
+            return {"found": False, "error": str(e)}
+
     def _hourly(self, hours: int) -> list:
         r = self._record()
         if r is None:
@@ -211,6 +233,10 @@ class UiHandler(BaseHTTPRequestHandler):
             q = parse_qs(urlparse(self.path).query)
             n = int(q.get("hours", ["24"])[0])
             return self._json(200, {"hours": self.state._hourly(min(n, 720))})
+        if path == "/api/baseline":
+            # 详情页要显示"跟基线比差多少"。没有基线文件就返回空，
+            # 前端据此隐藏那一列 —— 不能编一个假基线出来。
+            return self._json(200, self._baseline())
         return self._json(404, {"error": "not found", "path": path})
 
     # ── POST ──────────────────────────────────────

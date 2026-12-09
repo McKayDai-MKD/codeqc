@@ -145,7 +145,7 @@
         return;
       }
       list.innerHTML = evs.map((e) =>
-        '<div class="ev">' +
+        '<div class="ev ev-clickable" data-ts="' + esc(e.ts || '') + '">' +
           '<span class="ev-time">' + e.ts + '</span>' +
           '<span class="ev-tag ' + (e.ok ? 'ok' : 'ng') + '">' +
             (e.ok ? 'OK' : 'NG') + '</span>' +
@@ -154,6 +154,171 @@
         '</div>'
       ).join('');
     } catch (_) { /* 事件流失败不影响主状态 */ }
+  }
+
+  /* ══ 判定详情 ══
+     存在的理由：原来只有 OK/NG 两个大字。操作工问"这件为什么 NG"，
+     界面上答不出来 —— 只能看到结果，看不到依据。
+     八维指标早就算出来了，但没地方看，等于白算。 */
+
+  let detailRows = [];
+  let detailBaseline = null;
+
+  // 指标中文名。跟后端 quality.py 里的 label 保持一致，
+  // 这里再放一份是为了前端不依赖后端返回名字（老记录可能没有）。
+  const METRIC_NAMES = {
+    contrast_pcs: '印刷对比度 PCS',
+    edge_sharpness: '边缘锐度',
+    stroke_continuity: '笔画连续性',
+    ink_density: '载墨量',
+    ocr_confidence: 'OCR 最低置信度',
+    char_height_cv: '字符高度一致性',
+    position_offset: '位置偏移',
+    barcode_grade: '条码可读性',
+    illumination_level: '照明水平'
+  };
+
+  // 漂移容差。**必须跟 backend baseline.py 的 DRIFT_TOLERANCE 一致** ——
+  // 两边不一致会出现「告警没响但详情标红」或反过来的矛盾。
+  // 改一处要同步另一处（有测试 tests/test_frontend_parity.py 守着）。
+  const DRIFT_TOL = {
+    contrast_pcs: 0.12, edge_sharpness: 0.25, stroke_continuity: 0.05,
+    ink_density: 0.10, ocr_confidence: 0.05, char_height_cv: 0.30,
+    position_offset: 0.50, barcode_grade: 0.15, illumination_level: 0.15
+  };
+
+  // 0.0-4.0 → A/B/C/D/F，按 ISO 区间（A≥3.5 / B≥2.5 / C≥1.5 / D≥0.5）
+  function gradeLetter(g) {
+    if (g >= 3.5) return 'a';
+    if (g >= 2.5) return 'b';
+    if (g >= 1.5) return 'c';
+    if (g >= 0.5) return 'd';
+    return 'f';
+  }
+
+  // 设备状态项：不参与质量判定，详情里单独标注，
+  // 免得操作工看到"照明水平"以为它也是判 NG 的理由。
+  const EQUIPMENT_METRICS = { illumination_level: true };
+
+  async function loadBaseline() {
+    if (detailBaseline !== null) return detailBaseline;
+    try {
+      const b = await api('/api/baseline');
+      detailBaseline = (b && b.found) ? b : false;
+    } catch (_) {
+      detailBaseline = false;
+    }
+    return detailBaseline;
+  }
+
+  function showDetail(row, baseline) {
+    if (!row) return;
+    const box = $('modalDetail');
+    $('detailTime').textContent = row.ts || '';
+
+    // 判定块
+    $('dvCode').textContent = row.ok ? 'OK' : 'NG';
+    $('dvCode').className = 'dv-code ' + (row.ok ? 'ok' : 'ng');
+    $('dvText').textContent = row.ok
+      ? '合格'
+      : (row.reason || (row.ng_fields && row.ng_fields.length
+          ? '不过：' + row.ng_fields.join('、') : '不合格'));
+
+    // 识别文本
+    $('detailText').innerHTML = row.text
+      ? '<div class="dt-label">识别文本</div><div class="dt-value mono">' +
+        esc(row.text) + '</div>'
+      : '<div class="dt-label">识别文本</div><div class="dt-value muted">（没有识别到文字）</div>';
+
+    // 指标表
+    const m = row.metrics || {};
+    let keys = Object.keys(m);
+    const tbody = $('detailMetrics');
+    const noBox = $('detailNoMetric');
+
+    if (!keys.length) {
+      tbody.innerHTML = '';
+      noBox.hidden = false;
+      noBox.textContent = '这件没有指标快照。可能是升级前的老记录，' +
+        '或当时质量模块未启用。';
+      box.hidden = false;
+      return;
+    }
+    noBox.hidden = true;
+
+    // 有基线就显示"对比基线"，没有就不显示那一列（不编假基线）
+    const hasBase = !!(baseline && baseline.items);
+    $('detailMetricHint').textContent = hasBase
+      ? '基线建于 ' + (baseline.built_at || '') + '，' + (baseline.sample_count || 0) + ' 件'
+      : '未建基线，无法对比';
+
+    // 排序：**偏差大的排前面** —— 操作工打开详情，第一眼要看到主因。
+    // 设备状态项永远放最后（它不是判 NG 的理由）。
+    // 等级项 <g>_grade 不单独成行，只用来给对应指标显示等级。
+    keys = keys.filter(function (k) { return k.indexOf('_grade') < 0; });
+
+    function driftOf(k) {
+      if (!hasBase || !baseline.items[k] ||
+          typeof baseline.items[k].p50 !== 'number') return 0;
+      const b50 = baseline.items[k].p50;
+      if (Math.abs(b50) < 1e-9) return 0;
+      return Math.abs((m[k] - b50) / Math.abs(b50));
+    }
+    keys.sort(function (a, b) {
+      const ea = EQUIPMENT_METRICS[a] ? 1 : 0;
+      const eb = EQUIPMENT_METRICS[b] ? 1 : 0;
+      if (ea !== eb) return ea - eb;         // 设备项沉底
+      const da = driftOf(a), db = driftOf(b);
+      if (Math.abs(da - db) > 0.005) return db - da;   // 偏差大的在前
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+
+    tbody.innerHTML = keys.map(function (k) {
+      const v = m[k];
+      const name = METRIC_NAMES[k] || k;
+      const equip = EQUIPMENT_METRICS[k];
+      let cmp = '—';
+      let cmpCls = '';
+      if (hasBase && baseline.items[k] && typeof baseline.items[k].p50 === 'number') {
+        const b50 = baseline.items[k].p50;
+        if (Math.abs(b50) > 1e-9) {
+          const d = (v - b50) / Math.abs(b50);
+          cmp = (d >= 0 ? '+' : '') + (d * 100).toFixed(1) + '%';
+          // 偏离超过容差标黄，超过两倍容差标红。
+          // 容差取 baseline.py 里同一指标的设定，前端不再自己拍一个数 ——
+          // 两边阈值不一致的话，会出现"告警没响但详情标红了"的矛盾。
+          const tol = DRIFT_TOL[k] || 0.20;
+          const ad = Math.abs(d);
+          cmpCls = ad > tol * 2 ? 'cmp-bad' : ad > tol ? 'cmp-warn' : '';
+        }
+      }
+      // 等级：以 <key>_grade 存着（0.0-4.0）。没有就不显示 —
+      const g = m[k + '_grade'];
+      const gradeTxt = (typeof g === 'number') ? g.toFixed(1) : '—';
+      const gradeCls = (typeof g === 'number') ? (' g-' + gradeLetter(g)) : '';
+      return '<tr' + (equip ? ' class="equip-row"' : '') + '>' +
+        '<td>' + esc(name) +
+          (equip ? '<span class="equip-tag">设备</span>' : '') + '</td>' +
+        '<td class="mono">' + (typeof v === 'number' ? v.toFixed(3) : esc(String(v))) + '</td>' +
+        '<td class="mono' + gradeCls + '">' + gradeTxt + '</td>' +
+        '<td class="mono ' + cmpCls + '">' + cmp + '</td>' +
+        '</tr>';
+    }).join('');
+
+    box.hidden = false;
+  }
+
+  async function openDetailByTs(ts) {
+    try {
+      const rq = await api('/api/recent?limit=200&ng=0');
+      const rows = rq.rows || [];
+      // 事件流只有秒级时间戳，按字符串相等匹配；找不到就退化成最近一条
+      const row = rows.filter(function (r) { return r.ts === ts; })[0] || rows[0];
+      const b = await loadBaseline();
+      showDetail(row, b);
+    } catch (e) {
+      console.warn('详情加载失败', e);
+    }
   }
 
   function esc(s) {
@@ -385,6 +550,21 @@
 
   $('chkNgOnly').onchange = function () { loadStats(); };
 
+  // ══ 判定详情：两个入口都要有 ══
+  // ① 统计页明细表点行（工程师/班组长查历史）
+  document.addEventListener('click', function (e) {
+    const tr = e.target.closest ? e.target.closest('#tblBody tr.row-clickable') : null;
+    if (tr) {
+      const idx = parseInt(tr.dataset.idx, 10);
+      const row = detailRows[idx];
+      if (row) loadBaseline().then(function (b) { showDetail(row, b); });
+      return;
+    }
+    // ② 生产页事件流点条目（操作工看到 NG 当场点开）
+    const ev = e.target.closest ? e.target.closest('#events .ev-clickable') : null;
+    if (ev && ev.dataset.ts) openDetailByTs(ev.dataset.ts);
+  });
+
   async function loadStats() {
     try {
       const sum = await api('/api/summary');
@@ -433,8 +613,9 @@
       if (!rows.length) {
         $('tblBody').innerHTML = '<tr><td colspan="6" class="muted">暂无记录</td></tr>';
       } else {
-        $('tblBody').innerHTML = rows.map(function (r) {
-          return '<tr>' +
+        detailRows = rows;
+        $('tblBody').innerHTML = rows.map(function (r, i) {
+          return '<tr class="row-clickable" data-idx="' + i + '">' +
             '<td class="mono">' + esc((r.ts || '').slice(11)) + '</td>' +
             '<td>' + esc(r.shift || '') + '</td>' +
             '<td class="' + (r.ok ? 'tag-ok' : 'tag-ng') + '">' +

@@ -499,3 +499,60 @@ body {
   .stats-cols { grid-template-columns: 1fr; }
   .chart { height: 90px; }
 }
+
+/* ══════════════════════════════════════════════════════════
+   判定详情（为什么判 NG）
+   ──────────────────────────────────────────────────────────
+   设计取向：现场屏幕可能是 10 寸工控机，也可能是 1024×768 老屏。
+   所以不用卡片堆叠，用左对齐的紧凑表格 —— 一屏能看完全部八维。
+   ══════════════════════════════════════════════════════════ */
+
+/* 可点击的行/条目：必须给视觉提示，否则没人知道能点 */
+.ev-clickable { cursor: pointer; }
+.ev-clickable:hover { background: var(--c-panel-2); }
+tr.row-clickable { cursor: pointer; }
+tr.row-clickable:hover { background: var(--c-panel-2); }
+
+.detail-verdict {
+  display: flex; align-items: baseline; gap: 14px;
+  padding: 14px 18px; border-radius: 6px;
+  background: var(--c-panel-2); margin-bottom: 16px;
+}
+.dv-code {
+  font-family: var(--mono); font-size: 30px; font-weight: 700;
+  line-height: 1; letter-spacing: -0.02em;
+}
+.dv-code.ok { color: var(--c-ok); }
+.dv-code.ng { color: var(--c-ng); }
+.dv-text { font-size: 15px; color: var(--c-text); }
+
+.detail-text { margin-bottom: 4px; }
+.dt-label {
+  font-size: 11px; color: var(--c-text-mute); font-family: var(--mono);
+  letter-spacing: 0.05em; margin-bottom: 5px; text-transform: uppercase;
+}
+.dt-value {
+  font-size: 15px; color: var(--c-text); padding: 9px 12px;
+  background: var(--c-bg); border: 1px solid var(--c-border);
+  border-radius: 4px; word-break: break-all;
+}
+
+/* 设备状态项：明确区分，免得被当成判 NG 的理由 */
+.equip-row td { color: var(--c-text-dim); }
+.equip-tag {
+  display: inline-block; margin-left: 7px; padding: 0 5px;
+  font-family: var(--mono); font-size: 9.5px; border-radius: 2px;
+  color: var(--c-info); border: 1px solid rgba(59, 130, 246, 0.4);
+  vertical-align: 1px;
+}
+
+/* 对比基线的涨跌：红涨绿跌是股市习惯，
+   这里用「偏离程度」着色 —— 偏差越大越红，避免颜色被误解成好坏方向 */
+.cmp-warn { color: var(--c-warn); }
+.cmp-bad { color: var(--c-ng); }
+
+/* 等级着色：只看 A/B 是绿，C 黄，D/F 红。
+   跟质量页的判定口径一致 —— C 是刚过线（warn），D 起算不合格。 */
+.g-a, .g-b { color: var(--c-ok); }
+.g-c { color: var(--c-warn); }
+.g-d, .g-f { color: var(--c-ng); }
