@@ -256,6 +256,78 @@ def cmd_grading(args) -> int:
     return 0
 
 
+def cmd_alert(args) -> int:
+    """告警链路演示与查看。
+
+    三段串起来的完整链路：
+        质量指标（quality） → 跟基线比（baseline） → 变成告警（alerting）
+    """
+    from .capabilities.alerting import (OFFLINE_SAFE, ROUTING, Alert, AlertBox,
+                                        Channel, Severity, route)
+
+    if args.action == "routes":
+        print("告警级别与通道路由")
+        print("─" * 68)
+        for sev in Severity:
+            chans = ROUTING[sev]
+            parts = []
+            for c in chans:
+                mark = "（离线可用）" if c in OFFLINE_SAFE else ""
+                parts.append(c.value + mark)
+            icon = {"info": "ℹ", "warning": "⚠", "critical": "🚨"}[sev.value]
+            print(f"{icon} {sev.value:9s} → {'、'.join(parts)}")
+        print()
+        print("★ 每个级别都至少有一个离线通道（本地日志 + 屏幕横幅）：")
+        print("  产线断网是常态，不能因为发不出去就什么都看不到。")
+        return 0
+
+    # demo：跑一遍完整链路
+    from .capabilities.baseline import Baseline
+    from .capabilities.quality import evaluate
+
+    base = Baseline.load(args.baseline) if args.baseline else None
+    if base is None:
+        print(f"需要基线文件：{args.baseline or '(未指定)'}", file=sys.stderr)
+        print("先跑：codeqc baseline build <良品图...> --file base.json", file=sys.stderr)
+        return 1
+
+    print(f"基线 {args.baseline}（{base.built_at}，{base.sample_count} 件）")
+    print("─" * 68)
+
+    box = AlertBox(rate_limit_per_hour=args.rate_limit)
+    log_path = args.log or "alerts.log"
+    total = 0
+    fired = 0
+
+    for path in args.images:
+        img = _load_image(path)
+        if img is None:
+            print(f"  跳过（读不出）：{path}")
+            continue
+        rep = evaluate(gray=img, lines=[])
+        cur = {m.key: m.value for m in rep.metrics if m.value is not None}
+        total += 1
+        drifts = base.check(cur)
+        alerts = box.feed(drifts)
+        if alerts:
+            fired += len(alerts)
+            box.append_log(alerts, log_path)
+            print(f"  {Path(path).name}：")
+            for a in alerts:
+                for line in a.render().splitlines():
+                    print(f"    {line}")
+
+    print("─" * 68)
+    print(f"处理 {total} 张，产生 {fired} 条告警，当前活动 {len(box.active)} 项")
+    if fired:
+        print(f"已追加到 {log_path}")
+        sample = next(iter(box.active.values())) if box.active else None
+        if sample:
+            print(f"通道：{'、'.join(c.value for c in route(sample))}")
+    box.save(args.state or "alert-state.json")
+    return 0
+
+
 def cmd_baseline(args) -> int:
     """建立或检查基线。
 
@@ -492,6 +564,18 @@ def main(argv: list[str] | None = None) -> int:
     p_b.add_argument("--substrate", default="", choices=["", "print", "dpm"],
                      help="材质口径")
     p_b.set_defaults(func=cmd_baseline)
+
+    p_a = sub.add_parser("alert",
+                         help="告警：把基线漂移变成有人知道的通知")
+    p_a.add_argument("action", choices=["demo", "routes"],
+                     help="demo=跑一遍完整链路，routes=看级别与通道对照")
+    p_a.add_argument("images", nargs="*", help="demo 用：当前批图像")
+    p_a.add_argument("--baseline", default="", help="基线文件（demo 必填）")
+    p_a.add_argument("--log", default="", help="告警日志文件，默认 alerts.log")
+    p_a.add_argument("--state", default="", help="状态快照，默认 alert-state.json")
+    p_a.add_argument("--rate-limit", type=int, default=20,
+                     help="每小时最多发多少条，超了合并成汇总（默认 20）")
+    p_a.set_defaults(func=cmd_alert)
 
     a = ap.parse_args(argv)
     try:

@@ -95,6 +95,12 @@ class Metric:
     note: str = ""                  # 人话解释，为什么是这个数
     lower_is_better: bool = False   # True 时「超过阈值」才告警（如位置偏移）
     # ★ 标准对齐：这条能在业内标准里对到哪个分项。对不上就留空，不硬套。
+    # ★ 设备状态项 vs 质量项（2026-12-09 补）
+    #   True = 反映的是"设备/环境状态"（如照明亮度），不是产品本身的质量。
+    #   这类指标**不参与 verdict 判定**，只用来报警维护。
+    #   踩过的坑：照明水平有值就让整份报告从 na 变成 ok，
+    #   等于"光照正常所以产品合格" —— 完全错误的推论。
+    equipment_only: bool = False
     iso_ref: str = ""               # 例："ISO/IEC 30116 PCS"
     claimable: str = ""             # 能声称到什么程度 / 不能声称什么
 
@@ -188,14 +194,19 @@ class QualityReport:
             else:
                 self.verdict = "ok"
             # 硬规则：任一分级指标已 fail，即使最小值算法给出别的结论也判 fail
-            if any(m.state == "fail" for m in self.metrics):
+            # 硬规则：任一**质量项**已 fail，即使最小值算法给出别的结论也判 fail。
+            # ★ 只算质量项 —— 照明不足是设备问题，不该把合格品判成不良。
+            if any(m.state == "fail" for m in self.metrics if not m.equipment_only):
                 self.verdict = "fail"
             # 场景门槛是最终判据：不达标就是 fail，哪怕总分好看
             if self.meets is False:
                 self.verdict = "fail"
             return self
 
-        states = {m.state for m in self.metrics} - {"na"}
+        # ★ 只让"质量项"参与判定。设备状态项（照明水平）有值不代表产品合格，
+        #   否则会出现"光照正常 → 判 ok"的荒谬结论。
+        states = {m.state for m in self.metrics
+                  if not m.equipment_only} - {"na"}
         if not states:
             self.verdict = "na"
         elif "fail" in states:
@@ -944,7 +955,20 @@ def evaluate(gray: np.ndarray | None = None,
         rep.add(pixel_metric(ink_density, "ink_density", "载墨量"))
     if on("illumination_level"):
         # ★ 这条专门抓光源老化。上面几个都是相对量，等比压暗时全都不动。
-        rep.add(pixel_metric(illumination_level, "illumination_level", "照明水平"))
+        #
+        # ★★ 特殊处理：**不依赖字符定位**。
+        #    定位失败时其它指标只能给 na，但"光有多亮"跟找没找到字无关 ——
+        #    整张图的背景亮度照样能测。
+        #    2026-12-09 实测：走上面那条通用路径时，三张样品全 na，
+        #    光源老化完全测不出来。这条指标存在的唯一目的就是抓光源老化，
+        #    结果自己被 ROI 门槛挡住，等于白做。
+        m_illum = illumination_level(gray, eff_roi)
+        if m_illum.value is None and eff_roi is not None:
+            # 指定/OCR 框太小之类，退回整图测
+            m_illum = illumination_level(gray, None)
+            if m_illum.value is not None:
+                m_illum.note = m_illum.note + "；ROI 不可用，改用整图"
+        rep.add(m_illum)
     if on("ocr_confidence"):
         rep.add(ocr_confidence(lines or []))
     if on("char_height_cv"):
@@ -1187,5 +1211,5 @@ def illumination_level(gray: np.ndarray, roi=None) -> Metric:
     hi = r[(r >= np.percentile(r, 60)) & (r <= np.percentile(r, 95))]
     level = float(np.median(hi)) if hi.size else float(np.percentile(r, 80))
     return Metric("illumination_level", "照明水平", round(level, 1), "gray",
-                  basis=BASIS_HEURISTIC,
+                  basis=BASIS_HEURISTIC, equipment_only=True,
                   note=f"背景灰度 {level:.0f}/255（绝对量，只能跟本机基线比）")

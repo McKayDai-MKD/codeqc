@@ -115,6 +115,12 @@ def test_no_text_region_refuses_pixel_metrics():
 
     2026-12-09 实测：对 1209×1612 原图硬算 PCS，三张样品（含已知看不清的
     金属刻印）全部 A 级满分。图里 90% 是背景，测的根本不是字。
+
+    ★ 唯一例外是 illumination_level（照明水平）—— 2026-12-09 补。
+      它测的是**背景亮度**，跟"找没找到字"无关：
+        1. 概念上不需要字符区域
+        2. 如果也被 ROI 门槛挡住，光源老化就完全测不出来（实测过）
+      但必须确认它只影响自己，不能把其它四个指标带出水。
     """
     rng = np.random.default_rng(7)
     # 纯噪声图：没有任何像字的结构
@@ -123,7 +129,17 @@ def test_no_text_region_refuses_pixel_metrics():
     for m in rep.metrics:
         if m.key in ("contrast_pcs", "edge_sharpness", "stroke_continuity", "ink_density"):
             assert m.value is None, f"{m.label} 不该在无字符区域时给值（{m.value}）"
-    assert rep.verdict == "na"
+
+    # 照明水平是例外，且必须确实给了值 —— 否则光源老化无人可测
+    ill = [m for m in rep.metrics if m.key == "illumination_level"]
+    if ill:
+        assert ill[0].value is not None, "照明水平不该被字符定位挡住"
+
+    # ★ 关键：不能因为照明水平有值就让整份报告变成非 na
+    assert rep.verdict == "na", (
+        "照明水平有值不代表这件产品可判定 —— "
+        "其它指标全缺时整体仍是 na"
+    )
 
 
 def test_ocr_boxes_used_when_available():
@@ -146,3 +162,42 @@ def test_pcs_saturates_on_uniform_background():
     for m in rep.metrics:
         if m.key == "contrast_pcs":
             assert m.value is None, "极小字符不该让 PCS 得出满分"
+
+
+# ── bug 6：设备状态项污染质量判定 ────────────────────────
+def test_equipment_metric_does_not_decide_verdict():
+    """照明水平有值不能让整份报告判 ok。
+
+    ★ 2026-12-09 抓到的 bug：加了 illumination_level 之后，
+      一张找不到字的噪声图从 na 变成了 **ok** ——
+      因为 state 在没有阈值时默认返回 "ok"，而它参与了 verdict 退化判定。
+
+      推论荒谬：光照正常 ≠ 产品合格。设备状态项必须排除在判定之外。
+    """
+    rep = QualityReport()
+    # 只有一条设备状态项
+    rep.add(Metric("illumination_level", "照明水平", 200.0, "gray",
+                   basis="heuristic", equipment_only=True))
+    rep.finish()
+    assert rep.verdict == "na", "设备项不该让产品被判 ok"
+
+
+def test_equipment_metric_does_not_downgrade_good_product():
+    """反过来也要对：设备项异常不能把一个好产品判成 fail。"""
+    rep = QualityReport()
+    rep.add(Metric("contrast_pcs", "对比度", 0.95, warn=0.45, fail=0.25, grade=4.0))
+    rep.add(Metric("illumination_level", "照明水平", 20.0, "gray",
+                   basis="heuristic", equipment_only=True, warn=100, fail=80))
+    rep.finish()
+    assert rep.verdict == "ok", "照明低是设备问题，不该把合格品判成不良"
+    assert rep.overall == 4.0
+
+
+def test_equipment_metric_marked_in_dict():
+    """设备状态项要能被下游识别（前端/导出要分开显示）。"""
+    rep = QualityReport()
+    rep.add(Metric("illumination_level", "照明水平", 200.0, basis="heuristic",
+                   equipment_only=True))
+    d = rep.to_dict()
+    m = [x for x in d["metrics"] if x["key"] == "illumination_level"][0]
+    assert m.get("equipment_only") is True

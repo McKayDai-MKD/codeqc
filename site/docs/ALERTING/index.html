@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>上报与告警 · codeqc 文档</title>
+<meta name="description" content="采集、趋势、告警三层怎么分，五条硬规则">
+<link rel="canonical" href="https://codeqc.net/docs/ALERTING">
+<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">文档</span>
+    </div>
+    <nav class="nav">
+      <a href="/">首页</a>
+      <a href="DIFFICULTIES">四个难点</a>
+      <a href="ARCHITECTURE">架构</a>
+      <a href="QUALITY-STANDARDS">质量与标准</a>
+      <a href="VERIFIER-INTEGRATION">验码器对接</a>
+      <a href="CALIBRATION-MAINTENANCE">校准与维护</a>
+      <a href="ALERTING" class="on">上报与告警</a>
+      <a href="PORTING">板型移植</a>
+      <a href="UI-DESIGN">界面设计</a>
+      <a href="CAPABILITY-GAPS">能力缺口</a>
+    </nav>
+  </div>
+</header>
+
+<div class="docs-wrap">
+  <aside class="docs-side">
+    <div class="side-title">本页目录</div>
+    <ul class="side-toc">
+      <li><a href="#0-结论对是三层但现在只有前两层半" class="d2">0. 结论：对，是三层。但现在只有前两层半</a></li>
+      <li><a href="#1-三层分工别重复造" class="d2">1. 三层分工（别重复造）</a></li>
+      <li><a href="#2-告警层的五条硬规则" class="d2">2. 告警层的五条硬规则</a></li>
+      <li><a href="#21-必须去重" class="d3">2.1 必须去重</a></li>
+      <li><a href="#22-必须能自愈关闭" class="d3">2.2 必须能自愈关闭</a></li>
+      <li><a href="#23-必须限流但不能丢" class="d3">2.3 必须限流，但<b>不能丢</b></a></li>
+      <li><a href="#24-分级走不同通道" class="d3">2.4 分级走不同通道</a></li>
+      <li><a href="#25-断网也必须能看到" class="d3">2.5 断网也必须能看到</a></li>
+      <li><a href="#3-一个必须防的坑设备状态-产品质量" class="d2">3. 一个必须防的坑：设备状态 ≠ 产品质量</a></li>
+      <li><a href="#4-完整链路现在能跑" class="d2">4. 完整链路（现在能跑）</a></li>
+      <li><a href="#命令行验证" class="d3">命令行验证</a></li>
+      <li><a href="#5-现在还有什么缺" class="d2">5. 现在还有什么缺</a></li>
+      <li><a href="#6-优先级按出事概率-修复成本排" class="d2">6. 优先级（按"出事概率 × 修复成本"排）</a></li>
+      <li><a href="#7-对外怎么说" class="d2">7. 对外怎么说</a></li>
+    </ul>
+  </aside>
+
+  <article class="docs-body">
+    <div class="docs-kicker">docs / ALERTING.md</div>
+<h1 id="上报-趋势-告警三层怎么分">上报 · 趋势 · 告警：三层怎么分</h1>
+<blockquote>2026-12-09 ｜ 起因：被问「是不是代表需要有个小型的上报系统 + 趋势判断系统 + 报警系统？」</blockquote>
+<hr>
+<h2 id="0-结论对是三层但现在只有前两层半">0. 结论：对，是三层。但现在只有前两层半</h2>
+<p>用户这句话点破了真正的缺口。前两轮做的 <code>quality.py</code>（算指标）和 <code>baseline.py</code>（判断漂移）只解决了"算出来"和"判断出来"， <b>没有任何机制通知人</b>。</p>
+<blockquote><b>一个没人看见的告警等于没有告警。</b> 工业现场最典型的失败模式不是"系统没发现"， 而是"发现了但没人知道，直到批量返工"。</blockquote>
+<hr>
+<h2 id="1-三层分工别重复造">1. 三层分工（别重复造）</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>层</th>
+<th>回答什么</th>
+<th>模块</th>
+<th>状态</th>
+</tr></thead><tbody>
+<tr>
+<td><b>采集/上报</b></td>
+<td>数据存哪、怎么查</td>
+<td><code>record.py</code></td>
+<td>✅ 已有（SQLite 双表：明细 7 天 + 小时聚合 2 年）</td>
+</tr>
+<tr>
+<td><b>趋势判断</b></td>
+<td>相对基线偏了多少</td>
+<td><code>baseline.py</code></td>
+<td>✅ 已有</td>
+</tr>
+<tr>
+<td><b>告警</b></td>
+<td><b>怎么让人知道</b></td>
+<td><code>alerting.py</code></td>
+<td>✅ <b>本次新增</b></td>
+</tr>
+</tbody></table></div>
+<blockquote>分工的原则：<b>判断和发送必须分开。</b> 发送依赖网络、可能失败，不能放进判断逻辑里 —— 网络挂了不能影响产线判断。</blockquote>
+<hr>
+<h2 id="2-告警层的五条硬规则">2. 告警层的五条硬规则</h2>
+<p>这五条都是踩过坑的结论，不是理论：</p>
+<h3 id="21-必须去重">2.1 必须去重</h3>
+<p>同一问题连续出现，<b>只算一条事件</b>。</p>
+<p>不这么做的后果很具体：每帧报一次，一晚上几百条通知， 人就学会无视了 —— <b>这比不报警更糟</b>。</p>
+<p>实现：<code>key</code> 做去重依据，30 分钟（critical）/ 60 分钟（warning）窗口内只发一次， 但 <code>count</code> 累加，所以"这个问题出现了 500 次"这个信息不会丢。</p>
+<blockquote>★ <code>key</code> 里绝对不能带时间戳或随机数，否则去重失效。</blockquote>
+<h3 id="22-必须能自愈关闭">2.2 必须能自愈关闭</h3>
+<p>问题消失时要发"已恢复"通知，否则人不知道还要不要管。</p>
+<h3 id="23-必须限流但不能丢">2.3 必须限流，但<b>不能丢</b></h3>
+<p>超过每小时上限时，<b>合并成一条汇总</b>，不是丢弃。</p>
+<p>丢掉会让人以为没事；汇总会让人知道"有情况而且很多"。</p>
+<blockquote>★ 附加规则：<b>新告警优先于恢复通知</b>。 实测踩到过：大面积恢复时（重启后所有问题都消失）一次产生几十条 "已恢复"，把额度吃光，真正的新问题被挤掉。 新问题永远比"老问题好了"更该占额度。</blockquote>
+<h3 id="24-分级走不同通道">2.4 分级走不同通道</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>级别</th>
+<th>通道</th>
+</tr></thead><tbody>
+<tr>
+<td>ℹ info</td>
+<td>本地日志</td>
+</tr>
+<tr>
+<td>⚠ warning</td>
+<td>日志 + 屏幕横幅 + webhook</td>
+</tr>
+<tr>
+<td>🚨 critical</td>
+<td>日志 + 屏幕横幅 + webhook + 邮件</td>
+</tr>
+</tbody></table></div>
+<h3 id="25-断网也必须能看到">2.5 断网也必须能看到</h3>
+<p><b>现实是：产线断网是常态，不是例外。</b></p>
+<p>所以 <code>log</code> 和 <code>screen</code> 两个通道定义为<b>离线安全</b>， 任何级别、任何网络状态下都在通道路由里。</p>
+<p><code>route()</code> 里有一条兜底：如果算下来没有日志通道，强制插进去。</p>
+<hr>
+<h2 id="3-一个必须防的坑设备状态-产品质量">3. 一个必须防的坑：设备状态 ≠ 产品质量</h2>
+<p>加 <code>illumination_level</code>（照明水平）时踩到的：</p>
+<p>那张找不到字的噪声图，加了这个指标之后，报告从 <code>na</code> 变成了 <b><code>ok</code></b>。</p>
+<p><b>推论荒谬：光照正常，所以产品合格。</b></p>
+<p>根因：<code>Metric.state</code> 在没有阈值时默认返回 <code>"ok"</code>，而它参与了 verdict 判定。</p>
+<p>修法：给 <code>Metric</code> 加 <code>equipment_only</code> 标记。 设备状态项（照明水平）<b>不参与质量判定</b>，只用来报警维护。</p>
+<p>两个方向都要对：</p>
+<ul>
+<li>设备项异常 → <b>不能</b>把合格品判成不良</li>
+<li>设备项正常 → <b>不能</b>让不可判定的产品变成合格</li>
+</ul>
+<hr>
+<h2 id="4-完整链路现在能跑">4. 完整链路（现在能跑）</h2>
+<pre><code>相机取图
+   ↓
+quality.evaluate()        算八维指标 + 照明水平
+   ↓
+baseline.check()          跟良品基线比，超出容差就是漂移
+   ↓
+alerting.AlertBox.feed()  去重 / 限流 / 生成告警 / 带"先查哪里"
+   ↓
+route()                   按级别分发到 log / screen / webhook / email
+   ↓
+人看到 → 去查光源 / 清洁镜头 / 紧固螺丝</code></pre>
+<h3 id="命令行验证">命令行验证</h3>
+<pre data-lang="bash"><code># 1. 用良品建基线
+codeqc baseline build 良品1.jpg 良品2.jpg ... --file base.json
+
+# 2. 跑告警链路
+codeqc alert demo 当前批1.jpg 当前批2.jpg --baseline base.json
+
+# 3. 看级别与通道对照
+codeqc alert routes</code></pre>
+<p>实测输出（良品 6 张建基线，当前批 3 张逐张变暗）：</p>
+<pre><code>基线 base.json（2026-12-09 10:56，6 件）
+  cur1.jpg：
+    ⚠ 照明变暗 -15.6%
+       先查：光源（LED 光衰、灯罩积灰、驱动电流）—— 照明变暗是老化的直接证据
+处理 3 张，产生 1 条告警，当前活动 1 项
+通道：log、screen、webhook</code></pre>
+<p>注意：变暗 8% 那张<b>没有报</b>（在 15% 容差内），15.6% 那张才报。这是对的。</p>
+<hr>
+<h2 id="5-现在还有什么缺">5. 现在还有什么缺</h2>
+<p>老实列，不装作有：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>项</th>
+<th>状态</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td>上报层（存数据 + 查询）</td>
+<td>✅ 已有</td>
+<td>SQLite 双表，2 年聚合</td>
+</tr>
+<tr>
+<td>趋势判断（对基线）</td>
+<td>✅ 已有</td>
+<td><code>baseline.check()</code></td>
+</tr>
+<tr>
+<td>告警（去重/限流/分级）</td>
+<td>✅ 已有</td>
+<td><code>alerting.py</code></td>
+</tr>
+<tr>
+<td><b>屏幕横幅实际渲染</b></td>
+<td>⚠️ <b>通道已定义，前端未接</b></td>
+<td><code>Channel.SCREEN</code> 现在只是个枚举值</td>
+</tr>
+<tr>
+<td><b>webhook 实际发送</b></td>
+<td>⚠️ <b>未实现</b></td>
+<td>路由算出来了，HTTP 发送代码没写</td>
+</tr>
+<tr>
+<td><b>邮件实际发送</b></td>
+<td>⚠️ <b>未实现</b></td>
+<td>同上</td>
+</tr>
+<tr>
+<td><b>后台定时跑</b></td>
+<td>⚠️ <b>未实现</b></td>
+<td>现在是手动跑 <code>codeqc alert demo</code></td>
+</tr>
+<tr>
+<td><b>标准件自动复检</b></td>
+<td>❌ 未做</td>
+<td>业界更高级做法，需要先有稳定现场</td>
+</tr>
+</tbody></table></div>
+<blockquote>★ 说清楚：<b>告警的"决策逻辑"完整了，"送达"还是半成品。</b> 现在能落本地日志（这个最够用 —— 现场技术员会看日志）， 但屏幕横幅和网络推送还需要接前端和 HTTP 客户端。</blockquote>
+<hr>
+<h2 id="6-优先级按出事概率-修复成本排">6. 优先级（按"出事概率 × 修复成本"排）</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>顺序</th>
+<th>做什么</th>
+<th>理由</th>
+<th>工作量</th>
+</tr></thead><tbody>
+<tr>
+<td>1</td>
+<td><b>后台定时跑</b></td>
+<td>现在得手动敲命令，不可能靠人记得</td>
+<td>1 天</td>
+</tr>
+<tr>
+<td>2</td>
+<td>日志轮转与保留</td>
+<td>不然磁盘写满，比不报警更糟</td>
+<td>半天</td>
+</tr>
+<tr>
+<td>3</td>
+<td>屏幕横幅接进生产页</td>
+<td>操作工不看日志，只看屏幕</td>
+<td>1 天</td>
+</tr>
+<tr>
+<td>4</td>
+<td>webhook（钉钉/企微）</td>
+<td>班组长在手机上要知道</td>
+<td>1 天</td>
+</tr>
+<tr>
+<td>5</td>
+<td>邮件</td>
+<td>最不急，现在还用不上</td>
+<td>半天</td>
+</tr>
+</tbody></table></div>
+<blockquote>★ 第 1 条是前提：其余都没意义，如果没人定时触发。</blockquote>
+<hr>
+<h2 id="7-对外怎么说">7. 对外怎么说</h2>
+<blockquote><b>"你们有报警系统吗？"</b> → "有。指标偏离良品基线就报警，而且<b>告诉现场先查哪里</b> —— 是查光源、查镜头、还是查螺丝松了。不是给个数字让你猜。"</blockquote>
+<blockquote><b>"会不会一天弹几百条烦人？"</b> → "不会。同一个问题只报一次，之后只累加次数。 多的会合并成汇总，不会丢也不会刷屏。 问题解决了会再发一条'已恢复'。"</blockquote>
+<blockquote><b>"断网了还能报警吗？"</b> → "能看，但推不出去。本地日志和屏幕横幅不依赖网络 —— 这是硬设计，因为产线断网是常态。"</blockquote>
+<blockquote><b>"能推到钉钉/微信吗？"</b> → "逻辑做完了，发送还没接。现在能写本地日志。"</blockquote>
+<p>★ 最后一句要说实话：能做的说能做，没接的说没接。 客户现场一试就知道真假。</p>
+  </article>
+</div>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+
+
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.side-toc a'));
+  if (!links.length) return;
+  var targets = links.map(function (a) {
+    return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function sync() {
+    ticking = false;
+    var line = 120, cur = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].getBoundingClientRect().top <= line) cur = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
+
+  // 手机上目录会占满一屏，默认收起，点标题展开
+  var side = document.querySelector('.docs-side');
+  var title = document.querySelector('.side-title');
+  if (side && title && window.matchMedia('(max-width: 900px)').matches) {
+    side.setAttribute('data-open', '0');
+    title.addEventListener('click', function () {
+      side.setAttribute('data-open', side.getAttribute('data-open') === '0' ? '1' : '0');
+    });
+  }
+})();
+</script>
+</body>
+</html>

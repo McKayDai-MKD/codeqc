@@ -198,10 +198,10 @@ def _hint(key: str, drift: float) -> str:
     down = drift < 0
     if key == "illumination_level":
         # 这条最直白：数字掉了就是光变暗了，没有第二种解释
-        return ("照明变暗：**先查光源**（LED 光衰、灯罩积灰、驱动电流）。"
-                "这是光源老化的直接证据，不是产品质量问题"
+        return ("光源（LED 光衰、灯罩积灰、驱动电流）—— 照明变暗是老化的直接证据，"
+                "不是产品质量问题"
                 if drift < 0 else
-                "照明变亮：查是否换了光源/调了增益，或环境光变强（如开窗、开灯）")
+                "照明变亮：是否换了光源 / 调了增益，或环境光变强（开窗、开灯）")
     if key in ("contrast_pcs", "ink_density"):
         return ("先查光源：亮度衰减或灯罩积灰。" if down
                 else "对比度反而升高，查是否环境光变强或镜头被擦花")

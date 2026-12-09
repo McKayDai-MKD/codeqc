@@ -988,6 +988,77 @@
       </div>
     </div>
 
+    <h3 class="sub-h">光有判断不够，得让人知道 —— 三层分工</h3>
+    <p class="lead-note">
+      <b>一个没人看见的告警等于没有告警。</b>
+      现场最典型的失败不是"系统没发现"，而是"发现了但没人知道"，
+      直到批量返工才被发现。所以漂移判断之外，还必须有告警层。
+    </p>
+
+    <div class="layer-flow">
+      <div class="lf-step ok">
+        <div class="lf-k">① 采集 / 上报</div>
+        <div class="lf-v">SQLite 双表</div>
+        <p>明细存 7 天，小时聚合存 2 年。班组长查统计走这张表。</p>
+        <span class="lf-tag have">✅ 已有</span>
+      </div>
+      <div class="lf-arrow">→</div>
+      <div class="lf-step ok">
+        <div class="lf-k">② 趋势判断</div>
+        <div class="lf-v">跟基线比</div>
+        <p>相对良品基线偏了多少。不跟固定阈值比 —— 阈值不会告诉你"掉了 13%"。</p>
+        <span class="lf-tag have">✅ 已有</span>
+      </div>
+      <div class="lf-arrow">→</div>
+      <div class="lf-step ok">
+        <div class="lf-k">③ 告警</div>
+        <div class="lf-v">去重 / 限流 / 分级</div>
+        <p>同一问题只报一次；超限合并不丢弃；带"先查哪里"。</p>
+        <span class="lf-tag have">✅ 已有</span>
+      </div>
+      <div class="lf-arrow">→</div>
+      <div class="lf-step warn">
+        <div class="lf-k">④ 送达</div>
+        <div class="lf-v">日志 / 屏幕 / 推送</div>
+        <p>本地日志已通；屏幕横幅和网络推送还在接。</p>
+        <span class="lf-tag part">⚠️ 半成品</span>
+      </div>
+    </div>
+
+    <div class="honest" style="margin-top:22px">
+      <h3>告警的五条硬规则（都是踩过坑的）</h3>
+      <ul>
+        <li><b>必须去重。</b>同一问题每帧报一次，一晚上几百条，人就学会无视 ——
+            <b>这比不报警更糟</b>。</li>
+        <li><b>必须能自愈关闭。</b>问题消失要发"已恢复"，否则人不知道还要不要管。</li>
+        <li><b>限流但不能丢。</b>超上限时<b>合并成汇总</b>，不是丢弃 ——
+            丢会让人以为没事，汇总会让人知道"有情况而且很多"。</li>
+        <li><b>新告警优先于恢复通知。</b>实测踩到过：大面积恢复时几十条"已恢复"
+            把额度吃光，真正的新问题被挤掉。</li>
+        <li><b>断网也必须能看到。</b>本地日志和屏幕横幅是<b>离线安全</b>通道 ——
+            产线断网是常态，不是例外。</li>
+      </ul>
+    </div>
+
+    <h3 class="sub-h">还有一个反直觉的坑：设备状态 ≠ 产品质量</h3>
+    <div class="bug-box">
+      <div class="bb-head">2026-12-09 实测踩到</div>
+      <p>
+        加了「照明水平」这个指标后，一张<b>找不到字的噪声图</b>，
+        报告从 <code class="code-inline">na</code> 变成了
+        <code class="code-inline">ok</code>。
+      </p>
+      <p class="bb-punch">
+        推论荒谬：<b>光照正常，所以产品合格。</b>
+      </p>
+      <p>
+        根因：指标没有阈值时默认判 ok，而它参与了最终判定。
+        修法：设备状态项<b>不参与质量判定</b>，只用来报警维护 ——
+        两个方向都要对：设备异常不能把好产品判成不良，
+        设备正常也不能让不可判定的产品变成合格。
+      </p>
+    </div>
+
     <div class="honest" style="margin-top:20px">
       <h3>跟客户怎么说（三句）</h3>
       <ul>
@@ -1392,11 +1463,12 @@
       <div>
         <h4>文档</h4>
         <ul>
-          <li><a href="/docs/">全部八份</a></li>
+          <li><a href="/docs/">全部九份</a></li>
           <li><a href="/docs/ARCHITECTURE">架构说明</a></li>
           <li><a href="/docs/QUALITY-STANDARDS">质量与标准</a></li>
           <li><a href="/docs/VERIFIER-INTEGRATION">验码器对接</a></li>
           <li><a href="/docs/CALIBRATION-MAINTENANCE">校准与维护</a></li>
+          <li><a href="/docs/ALERTING">上报与告警</a></li>
           <li><a href="/docs/PORTING">移植指南</a></li>
           <li><a href="/docs/CAPABILITY-GAPS">能力缺口</a></li>
         </ul>
