@@ -154,15 +154,44 @@ def test_metric_carries_iso_ref_and_claimable():
     assert m.claimable, "必须说清能声称什么、不能声称什么"
 
 
-def test_barcode_metric_admits_not_a_grade():
-    """条码那条必须明说不是 ISO 等级，否则就是骗人。
+def test_barcode_metric_states_grading_not_verification():
+    """条码可以给 A–F，但必须说清是「内部分级」而非「ISO 验证」。
 
-    断言语义而不是具体措辞：必须出现「不算」「不声称」「验码器」这类限定。
+    ★ 2026-12-09 修订：这条原来断言「不许说是等级」，锁的是错误前提。
+      康耐视官方区分 ISO Verification（要 NIST 校准、可作合规证据）
+      与 Barcode Grading（同一套 ISO 算法、不要求校准、内部质控用）。
+      条码确实能出 Grading，锁死"不是等级"会让我们放弃能做的生意。
+
+      现在锁的是真正该锁的边界：
+      - 必须出现「Grading」或「内部分级」
+      - 必须否定「ISO 验证 / 合规证据」
+      - 必须点明未实现的分项与验码器
     """
     from codeqc.capabilities.quality import barcode_grade
     m = barcode_grade(0.8)
-    assert m.grade is not None
+    assert m.grade is not None, "条码应当能出 Grading 等级"
     c = m.claimable
     assert c, "条码指标必须有 claimable，说清能声称到什么程度"
-    assert ("不算" in c) or ("不声称" in c) or ("不是" in c), c
-    assert "验码器" in c, f"必须点明真等级要靠标定验码器：{c}"
+    assert ("Grading" in c) or ("内部分级" in c), f"必须点明是 Grading：{c}"
+    assert ("不能说" in c) or ("不是" in c), c
+    assert "ISO 验证" in c or "合规" in c, f"必须否定 ISO 验证口径：{c}"
+    assert "验码器" in c, f"必须点明合规等级要靠验码器：{c}"
+
+
+def test_only_standard_backed_metric_keeps_grade():
+    """除了条码和 PCS，其余指标不许给 A–F。
+
+    原因：那些指标（连续性/置信度/高度一致性/位置偏移）业内没有对应分项，
+    给 A–F 就等于自己发明一套标准 —— 而那正是我们指责别人的事。
+    """
+    img = np.full((400, 600), 240, dtype=np.uint8)
+    img[180:220, 100:500] = 15
+    lines = [{"conf": 0.97, "box": [[100, 180], [500, 180], [500, 220], [100, 220]]}]
+    rep = evaluate(gray=img, lines=lines,
+                   ref_box={"x": 300, "y": 200, "tol_px": 20})
+
+    no_grade = {"stroke_continuity", "ocr_confidence", "char_height_cv",
+                "position_offset", "edge_sharpness", "ink_density"}
+    for m in rep.metrics:
+        if m.key in no_grade:
+            assert m.grade is None, f"{m.label} 不该给 A–F（无标准依据），实得 {m.grade}"

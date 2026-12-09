@@ -26,11 +26,67 @@ def test_grade_source_has_no_self_option():
     assert not any("codeqc" in v for v in values), f"不许出现自家出等级的来源：{values}"
 
 
-def test_describe_capability_always_admits_we_cannot_grade():
+def test_describe_capability_never_claims_compliance_grade():
+    """绝不能声称能出「合规等级」。
+
+    ★ 2026-12-09 修订：这条原来断言 `we_produce_grade is False`，
+      锁住的是「一律出不了等级」—— 而那个前提本身是错的。
+      康耐视官方区分 ISO Verification（要校准，可作合规证据）与
+      Barcode Grading（同一套算法，不要求校准，内部质控用）。
+      条码我们确实能出 Grading，锁死"不能出"会让我们放弃能做的生意。
+
+      改成锁真正该锁的东西：**不许声称自己能出可作合规证据的等级**。
+    """
     for mode in IntegrationMode:
         d = describe_capability(mode)
-        assert d["we_produce_grade"] is False, f"{mode} 竟然说我们能出等级"
-        assert d["why_not"], "必须给出为什么出不了"
+        assert d["we_produce_grade"] in ("partial", False), d["we_produce_grade"]
+        # 关键：说明里必须点明"合规/校准"这件事做不到，或者等级归验码器
+        why = d["why_not"]
+        assert ("合规" in why) or ("校准" in why), f"{mode} 没讲清为什么出不了合规等级"
+        # 不许出现"我们能出 ISO 验证"这类说法
+        assert "ISO Verification" not in d["claim"] or "不是" in d["claim"]
+        assert "可作合规证据" not in d["claim"]
+
+
+def test_barcode_can_be_graded_but_dpm_cannot():
+    """分级能力必须按对象分开，不能一刀切。
+
+    条码 → Grading（能出 A–F，内部用）
+    金属 DPM → trend_only（连 Grading 都不行，照明几何不成立）
+    纯字符 → trend_only（行业里没有字符 A–F 体系）
+    """
+    from codeqc.capabilities.quality import GradingMode, grade_capability
+
+    oned = grade_capability(substrate="print", has_barcode=True, barcode_is_2d=False)
+    twod = grade_capability(substrate="print", has_barcode=True, barcode_is_2d=True)
+    dpm = grade_capability(substrate="dpm", has_barcode=True)
+    text = grade_capability(substrate="print", has_barcode=False)
+
+    assert oned.mode == GradingMode.GRADING
+    assert twod.mode == GradingMode.GRADING
+    assert dpm.mode == GradingMode.TREND_ONLY, "金属件照明几何不成立，不能叫等级"
+    assert text.mode == GradingMode.TREND_ONLY, "字符侧没有 A–F 体系"
+
+    # 没有一个能到 VERIFICATION（那要校准）
+    for c in (oned, twod, dpm, text):
+        assert c.mode != GradingMode.VERIFICATION
+        assert c.cannot
+        assert c.claim
+
+
+def test_dpm_capability_mentions_illumination():
+    """金属件的说明必须点出照明角度问题 —— 那是它出不了等级的真实原因。"""
+    from codeqc.capabilities.quality import grade_capability
+    c = grade_capability(substrate="dpm")
+    assert "照明" in c.cannot or "角度" in c.cannot, c.cannot
+
+
+def test_text_capability_admits_no_iso_grading_system():
+    """字符侧必须承认：ISO 30116 是测量标准，不是分级标准。"""
+    from codeqc.capabilities.quality import grade_capability
+    c = grade_capability(substrate="print", has_barcode=False)
+    assert "30116" in c.cannot
+    assert "没有" in c.cannot or "不存在" in c.condition
 
 
 def test_no_mode_claims_we_own_the_grade():

@@ -197,6 +197,56 @@ def cmd_quality(args) -> int:
     return 0 if rep.verdict in ("ok", "warn") else 2
 
 
+def cmd_grading(args) -> int:
+    """按对象类型说明「能出到什么程度的等级」。
+
+    这是对「你们能出 A–F 等级吗？」的准确回答。
+    答案不是一句"能"或"不能"，而是四类对象四种情况。
+    """
+    import unicodedata
+
+    from .capabilities.quality import GradingMode, explain_grading
+
+    def dw(s: str) -> int:
+        return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in s)
+
+    def pad(s: str, width: int) -> str:
+        return s + " " * max(0, width - dw(s))
+
+    caps = explain_grading(args.only)
+    names = {
+        "verification": "ISO 验证（可作合规证据）",
+        "grading": "内部分级（Barcode Grading）",
+        "trend_only": "只出趋势（不能叫等级）",
+        "none": "完全出不了",
+    }
+    labels = {"oned": "一维码", "twod": "二维码", "dpm": "金属激光刻印", "text": "纯字符（无条码）"}
+
+    print("能出到什么程度的「等级」—— 按对象分，不是一刀切")
+    print("─" * 78)
+
+    keys = [args.only] if args.only else ["oned", "twod", "dpm", "text"]
+    for k, cap in zip(keys, caps):
+        print(f"\n【{labels.get(k, k)}】　→　{names.get(cap.mode.value, cap.mode.value)}")
+        print(f"  能出：{cap.what}")
+        print(f"  不能：{cap.cannot}")
+        if cap.condition:
+            print(f"  升级条件：{cap.condition}")
+        print(f"  对外讲：{cap.claim}")
+
+    print()
+    print("─" * 78)
+    print("★ 四类里没有一类能到「ISO Verification」—— 那要 NIST 可追溯校准卡 + 固定几何。")
+    print("  但条码能出「内部分级」，这在 OEM 官方口径里是分开的两件事：")
+    print("    ISO Barcode Verification = 要校准，可作合规证据")
+    print("    Barcode Grading           = 同一套 ISO 算法，不要求校准，内部质控用")
+
+    if args.json:
+        print("\n--- JSON ---")
+        print(json.dumps([c.to_dict() for c in caps], ensure_ascii=False, indent=1))
+    return 0
+
+
 def cmd_verifier(args) -> int:
     """说明验码器对接的三种路径，以及我们现在处在哪一条。
 
@@ -314,6 +364,13 @@ def main(argv: list[str] | None = None) -> int:
                      help="要说明哪条路径。none=不接（默认）")
     p_v.add_argument("--json", action="store_true", help="额外输出 JSON")
     p_v.set_defaults(func=cmd_verifier)
+
+    p_g = sub.add_parser("grading", help="按对象类型说明能出到什么程度的等级")
+    p_g.add_argument("--only", default="",
+                     choices=["", "oned", "twod", "dpm", "text"],
+                     help="只看某一类（oned/twod/dpm/text）")
+    p_g.add_argument("--json", action="store_true", help="额外输出 JSON")
+    p_g.set_defaults(func=cmd_grading)
 
     a = ap.parse_args(argv)
     try:

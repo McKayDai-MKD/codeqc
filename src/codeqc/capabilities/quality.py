@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, asdict
+from enum import Enum
 
 import numpy as np
 
@@ -142,6 +143,8 @@ class QualityReport:
     scenario: str = ""              # 按哪个行业场景判的
     threshold_grade: float | None = None   # 该场景要求的最低等级
     meets: bool | None = None       # 是否达标（None = 等级缺失）
+    grading_mode: str = "trend_only"       # 见 grade_capability()
+    claimable_grade: bool = False   # 这个等级能不能对外当等级用
 
     def add(self, m: Metric) -> None:
         if m.value is None:
@@ -606,8 +609,10 @@ def stroke_continuity(gray: np.ndarray, roi=None, dark_is_ink: bool = True) -> M
     if (p95 - p5) < 60:
         note += "；⚠ 对比度偏低，该值可能不可信"
 
+    # ★ 不给 grade（2026-12-09 修订）：这是自研指标，业内没有对应分项。
+    #   给 A–F 就等于我们自己发明了一套标准 —— 而那正是我们指责别人的事。
+    #   只给 0–1 的值 + 相对趋势。
     return Metric("stroke_continuity", "笔画连续性", round(cont, 4), basis=BASIS_DERIVED,
-                  grade=grade_from_ratio(cont, (0.55, 0.70, 0.82, 0.92)),
                   warn=warn, fail=fail, note=note)
 
 
@@ -653,8 +658,8 @@ def ocr_confidence(lines: list[dict]) -> Metric:
         return Metric("ocr_confidence", "OCR 最低置信度", None, basis=BASIS_DERIVED,
                       note="没有识别结果")
     lo = min(confs)
+    # ★ 不给 grade：模型置信度不是物理量，标准里没有这一项。
     return Metric("ocr_confidence", "OCR 最低置信度", round(lo, 4), basis=BASIS_DERIVED,
-                  grade=grade_from_ratio(lo, (0.5, 0.7, 0.85, 0.95)),
                   warn=0.85, fail=0.70,
                   note=f"最低 {lo:.3f} / 均 {float(np.mean(confs)):.3f} / {len(confs)} 行")
 
@@ -725,8 +730,8 @@ def char_height_cv(lines: list[dict]) -> Metric:
     worst = max(cvs)
     # 取最差那一行：只要有一行字歪了，这件就不齐
     score = max(0.0, min(1.0, 1.0 - worst))
+    # ★ 不给 grade：纯工程表征量，无标准依据。
     return Metric("char_height_cv", "字符高度一致性", round(score, 4), basis=BASIS_HEURISTIC,
-                  grade=grade_from_ratio(score, (0.5, 0.7, 0.85, 0.95)),
                   warn=0.90, fail=0.75,
                   note=f"最差一行 CV = {worst:.3f}（{len(rows)} 行中 {len(cvs)} 行有效，越高越一致）")
 
@@ -771,33 +776,39 @@ def position_offset(lines: list[dict], ref_box: dict | None = None) -> Metric:
 
     # ★ 这个指标的值「越小越好」，所以用 lower_is_better，阈值直接给容差。
     score = max(0.0, min(1.0, 1.0 - dist / (tol * 3)))
+    # ★ 不给 grade：位置偏移属「标识位置规范」，不是印制质量分项。
     return Metric("position_offset", "位置偏移", round(dist, 2), "px", BASIS_DERIVED,
-                  grade=grade_from_ratio(score, (0.33, 0.55, 0.75, 0.9)),
                   warn=tol, fail=tol * 2, lower_is_better=True,
                   note=f"dx={dx:+.1f} dy={dy:+.1f}，容差 {tol:.0f}px")
 
 
 def barcode_grade(grade: float | None, detail: str = "") -> Metric:
-    """条码可读性。**不声称是 ISO/IEC 15416 等级。**
+    """条码可读性。给的是 **Barcode Grading 的近似值**，不是 ISO Verification。
 
-    `code_reader` 里已经有 `_readability()`，它是工程近似值（0–1）。
-    真正的 A–F 等级需要标定验码器：固定光源四向打光、反射率基准、
-    逐扫描线算边缘判定/符号对比度/调制比/缺陷度/可解码性。
+    ★ 2026-12-09 修订，说清两件事的区别（依据 Cognex DM475V 手册与 Omron VHV5 技术说明）：
 
-    这里把它单独拉出来当质量维度，并明确标注 basis=derived。
+      ISO Barcode Verification —— 要 NIST 可追溯灰阶校准卡 + 固定照明几何，
+                                  可作合规证据、可交客户验收
+      Barcode Grading          —— **用同一套 ISO 分级算法**，但不要求校准，
+                                  用于内部质量控制与趋势监控，不能当合规证据
+
+    所以条码这一项我们**可以给 A–F**，但口径是 Grading。
+    前提是逐扫描线算 SC/MOD/EC/Defects/Decode —— 目前只做了 Decode 的近似，
+    其余分项还没实现，所以现在的等级只反映"能不能稳定解出"，不是完整分级。
     """
     if grade is None:
         return Metric("barcode_grade", "条码可读性", None, basis=BASIS_DERIVED,
                       note="未检出条码或未启用条码模块",
                       iso_ref="ISO/IEC 15416 / 15415 的 Decodability 分项（近似）",
-                      claimable="不是等级")
+                      claimable="未测")
     return Metric("barcode_grade", "条码可读性", round(float(grade), 3), basis=BASIS_DERIVED,
                   grade=grade_from_ratio(float(grade), (0.3, 0.5, 0.7, 0.85)),
                   warn=0.70, fail=0.45,
-                  note=detail or "工程近似值，非 ISO 15416 等级",
+                  note=detail or "内部 Grading（近似 Decodability），非 ISO Verification",
                   iso_ref="ISO/IEC 15416 / 15415 的 Decodability 分项（近似）",
-                  claimable=("只近似 Decodability 一项。SC/MOD/EC/Defects/静区等分项不算；"
-                             "真 A–F 等级必须用标定验码器，我们不声称能出等级"))
+                  claimable=("可以说「内部分级（Barcode Grading）」，"
+                             "不能说「ISO 验证通过」。SC/MOD/EC/Defects/静区尚未实现；"
+                             "要合规证据必须用 NIST 校准过的验码器"))
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -964,3 +975,117 @@ def trend(series: list[float], window: int = 20) -> dict:
     return {"n": len(vals), "mean": round(mean, 4),
             "slope": None if slope is None else round(slope, 5),
             "window": w, "verdict": v}
+
+
+# ═══════════════════════════════════════════════════════════════════
+# 七、等级能力模型：不是"全都出不了"，是分开算的
+# ═══════════════════════════════════════════════════════════════════
+
+class GradingMode(str, Enum):
+    """我们能出到什么程度的"等级"。
+
+    这是 2026-12-09 修订的。原来的说法是「我们物理上出不了等级」，
+    **那个说法不准确**，会让我们白白放弃一块本来能做的生意。
+
+    康耐视官方文档（Cognex DM475V Manual）把条码质量分成两件不同的事：
+
+      |            | ISO Barcode Verification | Barcode Grading |
+      |------------|--------------------------|-----------------|
+      | 分级算法    | 用 ISO 算法              | **用同一套 ISO 算法** |
+      | 真实校准    | **必须**                 | **不需要**       |
+      | 固定照明几何 | **必须**                 | 不强制            |
+      | 用途        | 对外交付、法规、贸易伙伴   | 内部质量控制、趋势监控 |
+      | 报告性质    | 可作为合规证据            | **不能**作为合规证据 |
+
+    欧姆龙 VHV5 技术说明里的原话更直白：
+      「If the application is for internal quality control purposes,
+        Barcode Grading should suffice.」
+
+    所以正确的回答是：**大部分场景能出，少数场景出不了。**
+    """
+
+    VERIFICATION = "verification"   # 严格 ISO 验证，可作为合规证据
+    GRADING = "grading"             # 标准算法分级，内部质控用，不是合规证据
+    TREND_ONLY = "trend_only"       # 只能出相对趋势，连分级都不该叫
+    NONE = "none"                   # 什么都出不了
+
+
+@dataclass
+class GradeCapability:
+    """针对某一类对象，我们能出到什么程度。"""
+
+    mode: GradingMode
+    what: str                        # 能出什么
+    cannot: str                      # 不能出什么
+    condition: str = ""              # 需要什么条件才能升级到上一档
+    claim: str = ""                  # 对外该怎么讲
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+# 一维码：能出 Grading，出不了 Verification
+_ONED = GradeCapability(
+    mode=GradingMode.GRADING,
+    what="按 ISO 15416 的 8 项参数算分并给 A–F（SC/MOD/EC/Defects/Decode 等，"
+         "前提是逐扫描线实现，目前只做了 Decode 近似）",
+    cannot="不能作为合规证据。Symbol Contrast 与孔径在未校准状态下不成立，"
+           "所以对外只能说「内部分级」，不能说「ISO 验证通过」",
+    condition="配标准红光条光 + 灰阶校准卡 + 固定几何，再做重复性验证",
+    claim="内部分级（Barcode Grading），不是 ISO Verification",
+)
+
+# 二维码：同上，且更依赖 5 像素/模块的分辨率
+_TWOD = GradeCapability(
+    mode=GradingMode.GRADING,
+    what="按 ISO 15415 的 7 项参数算分并给 A–F（前提是分辨率 ≥5 像素/模块）",
+    cannot="未校准时 SC / 调制比的物理单位不成立；不足 5 像素/模块时**任何等级都无效**",
+    condition="分辨率达标 + 灰阶校准卡 + 四向 45° 打光",
+    claim="内部分级（Barcode Grading），不是 ISO Verification",
+)
+
+# 金属激光刻印：**只有这一条连 Grading 都不能叫**
+_DPM = GradeCapability(
+    mode=GradingMode.TREND_ONLY,
+    what="只能出单元对比度、连续性等相对指标与趋势",
+    cannot="**不能叫 DPM 等级**。ISO/IEC TR 29158 要求四种规定的照明几何"
+           "（30°/45°/90°/半球），照明角度不同等级差一整档；"
+           "我们只有一种未知角度，出的数无法复现",
+    condition="必须按 TR 29158 配四向光源并写明照明角度，才可能升级为 Grading",
+    claim="金属件只出相对趋势，等级要走 DPM 验码器",
+)
+
+# 只有字符（无条码）：字符侧没有分级标准，所以两边都只到 Grading 以下
+_TEXT = GradeCapability(
+    mode=GradingMode.TREND_ONLY,
+    what="PCS 对比度（ISO 30116 口径）+ 笔画连续性 + 趋势",
+    cannot="**ISO 30116 是物理测量标准，不是分级标准** —— 它给的是三个维度的"
+           "合格/需关注/不合格判定，没有 A–F。任何声称「字符 A–F 等级」的都是自创",
+    condition="无。字符侧不存在公认的 A–F 分级体系",
+    claim="字符只出多维指标与趋势，不出等级 —— 因为行业里就没有这个等级",
+)
+
+
+def grade_capability(substrate: str = "print",
+                     has_barcode: bool = True,
+                     barcode_is_2d: bool = False) -> GradeCapability:
+    """这个对象我们能出到什么程度的等级。
+
+    ★ 这是对客户最常问那句话的**准确**回答：
+      「你们能出 A–F 等级吗？」
+      → 「分情况：条码能出内部分级，金属刻印和纯字符不能。
+          但哪一种都不是能拿去当合规证据的那种。」
+    """
+    if substrate == "dpm":
+        return _DPM
+    if not has_barcode:
+        return _TEXT
+    return _TWOD if barcode_is_2d else _ONED
+
+
+def explain_grading(only: str = "") -> list[GradeCapability]:
+    """列出四类对象的等级能力，供 CLI / 文档直接输出。"""
+    table = {"oned": _ONED, "twod": _TWOD, "dpm": _DPM, "text": _TEXT}
+    if only and only in table:
+        return [table[only]]
+    return [_ONED, _TWOD, _DPM, _TEXT]

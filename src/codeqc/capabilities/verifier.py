@@ -228,12 +228,20 @@ def describe_capability(mode: IntegrationMode = IntegrationMode.NONE) -> dict:
 
     给界面/文档/商谈用，一处定义，多出引用，防止不同地方说法不一。
     """
+    # ★ 2026-12-09 修订：原来这里写死 we_produce_grade=False。
+    #   **那个判断不准确**，会让我们白白放弃一块本来能做的生意。
+    #   康耐视官方把两件事分开：
+    #     ISO Barcode Verification —— 要 NIST 校准，可作合规证据
+    #     Barcode Grading           —— 同一套 ISO 算法，**不要求校准**，内部质控用
+    #   所以条码我们确实能出「内部分级」，只是不能叫「ISO 验证」。
+    #   细分见 quality.py 的 GradingMode / grade_capability()。
     common = {
-        "we_produce_grade": False,
-        "grade_owner": "验码器（外部设备）",
-        "why_not": ("等级要求固定光学几何（D65/45° 照明、660/890nm 波长、"
-                    "0.125–0.25mm 孔径）与定期校准。我们用产线相机，"
-                    "条件不满足，出了也是假的。"),
+        "we_produce_grade": "partial",   # 条码能出内部分级；DPM/纯字符不能
+        "grade_owner": "条码：我们出内部分级；合规等级：验码器",
+        "why_not": ("可作合规证据的那种等级（ISO Verification）要求固定光学几何"
+                    "（D65/45° 照明、660/890nm 波长、0.125–0.25mm 孔径）"
+                    "＋ NIST 可追溯灰阶校准卡。我们用产线相机，这些不满足；"
+                    "但同一套分级算法算出的内部 Grading 是能出的，只是不能拿去验收。"),
     }
     if mode == IntegrationMode.HARDWARE_DIRECT:
         return {**common,
@@ -254,5 +262,7 @@ def describe_capability(mode: IntegrationMode = IntegrationMode.NONE) -> dict:
             "mode": IntegrationMode.NONE.value,
             "needs_hardware": False,
             "hardware_hint": "不接任何验码器",
-            "what_we_do": "只出相对指标与趋势，不出等级",
-            "claim": "我们不出 A–F 等级，只保证每件都在算、掉了就报警"}
+            "what_we_do": "条码出内部分级（Grading）+ 八维指标 + 趋势；"
+                          "金属刻印与纯字符只出趋势",
+            "claim": "条码能给内部分级（不能当合规证据）；金属与字符只给趋势。"
+                     "但「每件都在算、掉了就报警」这件事，验码器做不到"}
