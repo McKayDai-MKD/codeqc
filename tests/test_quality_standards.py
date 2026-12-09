@@ -195,3 +195,44 @@ def test_only_standard_backed_metric_keeps_grade():
     for m in rep.metrics:
         if m.key in no_grade:
             assert m.grade is None, f"{m.label} 不该给 A–F（无标准依据），实得 {m.grade}"
+
+
+# ── 分档区间（不是代表值）────────────────────────────────
+def test_grade_bands_match_iso_ranges():
+    """A–F 是**区间**，不是几个孤立的分值。
+
+    2026-12-09 订正：我原先写成「A=4.0 / B=3.5 / C=2.5 / D=1.5」，
+    那是各档代表值。真实区间是：
+        A 3.5–4.0 / B 2.5–3.4 / C 1.5–2.4 / D 0.5–1.4 / F <0.5
+    差别很实用：总分 2.0 是 C（够药品追溯），不是 B。
+    """
+    from codeqc.capabilities.quality import GRADE_BANDS
+
+    bands = dict((k, (lo, hi)) for k, lo, hi in GRADE_BANDS)
+    assert bands["A"] == (3.5, 4.0)
+    assert bands["B"] == (2.5, 3.5)
+    assert bands["C"] == (1.5, 2.5)
+    assert bands["D"] == (0.5, 1.5)
+    assert bands["F"] == (0.0, 0.5)
+
+
+@pytest.mark.parametrize("score,letter", [
+    (4.0, "A"), (3.5, "A"),
+    (3.4, "B"), (2.5, "B"),
+    (2.4, "C"), (2.0, "C"),      # 2.0 是 C —— 这是最容易说错的一个
+    (1.5, "C"),
+    (1.4, "D"), (0.5, "D"),
+    (0.4, "F"), (0.0, "F"),
+])
+def test_letter_cutoffs_by_range(score, letter):
+    assert to_letter(score) == letter
+
+
+def test_d_and_f_are_both_rejected():
+    """D 和 F 都算不合格，只有 A/B/C 是合格档。
+
+    业内那句「1.5 级以上算过」就是从这来的 —— 1.5 是 C 的下界。
+    """
+    assert meets_threshold(1.5, "retail") is True, "C 级下界应当合格"
+    assert meets_threshold(1.4, "retail") is False, "掉到 D 就不合格了"
+    assert meets_threshold(0.0, "retail") is False

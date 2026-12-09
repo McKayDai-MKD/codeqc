@@ -205,7 +205,7 @@ def cmd_grading(args) -> int:
     """
     import unicodedata
 
-    from .capabilities.quality import GradingMode, explain_grading
+    from .capabilities.quality import TERM_STATUS, GradingMode, explain_grading
 
     def dw(s: str) -> int:
         return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in s)
@@ -233,10 +233,19 @@ def cmd_grading(args) -> int:
         if cap.condition:
             print(f"  升级条件：{cap.condition}")
         print(f"  对外讲：{cap.claim}")
+        if cap.basis_ref:
+            print(f"  标准出处：{cap.basis_ref}")
+        if not cap.level_is_from_iso:
+            print("            （分类有标准；「能出到什么程度」是我们的推理，不是原文）")
 
     print()
     print("─" * 78)
-    print("★ 四类里没有一类能到「ISO Verification」—— 那要 NIST 可追溯校准卡 + 固定几何。")
+    print("★ 术语地位（这条最容易搞错）：")
+    for k, v in TERM_STATUS.items():
+        flag = "✅ 是 ISO 术语" if v["in_iso"] else "❌ 不是 ISO 术语"
+        print(f"    {k:12s} {flag}　{v['note']}")
+    print()
+    print("★ 四类里没有一类能到「ISO Verification」—— 那要 NIST 可追溯校准卡 + 固定几何，")
     print("  但条码能出「内部分级」，这在 OEM 官方口径里是分开的两件事：")
     print("    ISO Barcode Verification = 要校准，可作合规证据")
     print("    Barcode Grading           = 同一套 ISO 算法，不要求校准，内部质控用")

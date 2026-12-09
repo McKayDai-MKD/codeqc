@@ -47,6 +47,7 @@
       <li><a href="#24-字符-ocrisoiec-30116" class="d3">2.4 字符 OCR（ISO/IEC 30116）</a></li>
       <li><a href="#3-我们的指标对照表" class="d2">3. 我们的指标对照表</a></li>
       <li><a href="#31-等级分四类对象算不是一刀切" class="d3">3.1 等级：分四类对象算，不是一刀切</a></li>
+      <li><a href="#311-这套分法本身有国际标准吗" class="d3">3.1.1 这套分法本身有国际标准吗？</a></li>
       <li><a href="#32-四类对象四种能力" class="d3">3.2 四类对象，四种能力</a></li>
       <li><a href="#33-达到-iso-verification-差的到底是什么" class="d3">3.3 达到 ISO Verification 差的到底是什么</a></li>
       <li><a href="#34-对外话术按客户问法分" class="d3">3.4 对外话术（按客户问法分）</a></li>
@@ -344,6 +345,61 @@
 </tbody></table></div>
 <p>欧姆龙技术说明原话：「If the application is for internal quality control purposes, Barcode Grading should suffice.」</p>
 <p>所以正确的回答是：<b>大部分场景能出，少数场景出不了。</b></p>
+<h3 id="311-这套分法本身有国际标准吗">3.1.1 这套分法本身有国际标准吗？</h3>
+<p><b>必须分清两个词，因为它们的法律地位完全不同：</b></p>
+<div class="table-wrap"><table><thead><tr>
+<th>词</th>
+<th>是不是标准术语</th>
+<th>依据</th>
+</tr></thead><tbody>
+<tr>
+<td><b>Verification（验证）</b></td>
+<td>✅ <b>是</b>。ISO/IEC 15416 / 15415 明文定义的测量过程</td>
+<td>标准正文 + ISO/IEC 15426-1/-2（规定验证器本身的精度与测试方法）</td>
+</tr>
+<tr>
+<td><b>Grading（分级）</b></td>
+<td>❌ <b>不是</b>。这是<b>厂商与行业口语</b>，不是 ISO 定义的术语</td>
+<td>Cognex / Omron 的技术说明里用它区分"轻量做法"</td>
+</tr>
+</tbody></table></div>
+<blockquote>★ 这条很重要，别搞错： <b>"Grading" 这个词在 ISO 标准里没有正式定义。</b> 它是康耐视、欧姆龙这些厂商为了区分"要不要校准"而造出来的内部口径。 所以对外不能写"符合 ISO Grading 标准" —— 那句话不存在。</blockquote>
+<p><b>那"等级"本身有标准吗？有，而且是两件事：</b></p>
+<div class="table-wrap"><table><thead><tr>
+<th>标准</th>
+<th>管什么</th>
+</tr></thead><tbody>
+<tr>
+<td><b>ISO/IEC 15415</b></td>
+<td>二维码<b>怎么分级</b>（8 项参数、取最低项、多次扫描取平均）</td>
+</tr>
+<tr>
+<td><b>ISO/IEC 15416</b></td>
+<td>一维码怎么分级（10 条扫描线、取最低项、10 条取平均）</td>
+</tr>
+<tr>
+<td><b>ISO/IEC TR 29158 / 29158</b></td>
+<td>DPM 怎么分级（改照明几何、换参数名、等级前加 DPM）</td>
+</tr>
+<tr>
+<td><b>ISO/IEC 15426-1</b></td>
+<td><b>验证器这台仪器本身</b>的测试方法与最低精度（线性码）</td>
+</tr>
+<tr>
+<td><b>ISO/IEC 15426-2</b></td>
+<td>同上（二维码）</td>
+</tr>
+</tbody></table></div>
+<blockquote>最后两项是最容易被忽略的：<b>标准不只管"码怎么打分"，还管"打分的那台仪器合不合格"。</b> 我们不是验证器，所以这两项不适用 —— 这也正是我们说"出不了合规等级"的 标准依据，不是我们自己谦虚。</blockquote>
+<p><b>所以"分四类"这个做法，严格说：</b></p>
+<ul>
+<li><b>分类依据</b>（一维/二维/DPM/字符）→ ✅ 有标准，前三个各有一份 ISO 文件</li>
+<li><b>"能出到什么程度"的判断</b> → ⚠️ 推理出来的，不是标准原文的表格</li>
+<li><b>"Grading"这个词</b> → ❌ 无标准出处，是厂商口径</li>
+</ul>
+<p>对外说法建议：</p>
+<blockquote>"我们按 ISO 15415 / 15416 的分级算法算内部分级，但<b>不做 ISO 验证</b> —— ISO 验证要求用经 ISO/IEC 15426 认证的验证器。要合规报告得用验码器。"</blockquote>
+<p>这句话每一段都有出处，客户挑不出毛病。</p>
 <h3 id="32-四类对象四种能力">3.2 四类对象，四种能力</h3>
 <div class="table-wrap"><table><thead><tr>
 <th>对象</th>
