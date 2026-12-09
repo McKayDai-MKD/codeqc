@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>验码器对接 · codeqc 文档</title>
+<meta name="description" content="等级归谁出、要不要买硬件、三条路径">
+<link rel="canonical" href="https://codeqc.net/docs/VERIFIER-INTEGRATION">
+<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="docs.css">
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">文档</span>
+    </div>
+    <nav class="nav">
+      <a href="/">首页</a>
+      <a href="DIFFICULTIES">四个难点</a>
+      <a href="ARCHITECTURE">架构</a>
+      <a href="QUALITY-STANDARDS">质量与标准</a>
+      <a href="VERIFIER-INTEGRATION" class="on">验码器对接</a>
+      <a href="PORTING">板型移植</a>
+      <a href="UI-DESIGN">界面设计</a>
+      <a href="CAPABILITY-GAPS">能力缺口</a>
+    </nav>
+  </div>
+</header>
+
+<div class="docs-wrap">
+  <aside class="docs-side">
+    <div class="side-title">本页目录</div>
+    <ul class="side-toc">
+      <li><a href="#0-先给结论" class="d2">0. 先给结论</a></li>
+      <li><a href="#1-路径-a接硬件验码器" class="d2">1. 路径 A：接硬件验码器</a></li>
+      <li><a href="#11-验码器是什么" class="d3">1.1 验码器是什么</a></li>
+      <li><a href="#12-建议的型号按场景" class="d3">1.2 建议的型号（按场景）</a></li>
+      <li><a href="#13-怎么对接这是硬件对接的具体形态" class="d3">1.3 怎么对接（这是"硬件对接"的具体形态）</a></li>
+      <li><a href="#14-对接后能做什么价值在哪" class="d3">1.4 对接后能做什么（价值在哪）</a></li>
+      <li><a href="#2-路径-b纯软件对接不买硬件" class="d2">2. 路径 B：纯软件对接（不买硬件）</a></li>
+      <li><a href="#3-路径-c什么都不接现在就是这个状态" class="d2">3. 路径 C：什么都不接（现在就是这个状态）</a></li>
+      <li><a href="#31-三句话按客户情况选一句说" class="d3">3.1 三句话，按客户情况选一句说</a></li>
+      <li><a href="#4-为什么我们物理上出不了等级" class="d2">4. 为什么我们物理上出不了等级</a></li>
+      <li><a href="#5-要不要做按什么顺序" class="d2">5. 要不要做，按什么顺序</a></li>
+      <li><a href="#6-待办" class="d2">6. 待办</a></li>
+    </ul>
+  </aside>
+
+  <article class="docs-body">
+    <div class="docs-kicker">docs / VERIFIER-INTEGRATION.md</div>
+<h1 id="验码器对接硬件协议边界">验码器对接：硬件、协议、边界</h1>
+<blockquote>2026-12-09 ｜ 起因：被问「标定验码器是不是又有个要对接的硬件？还是只是 API？」</blockquote>
+<hr>
+<h2 id="0-先给结论">0. 先给结论</h2>
+<p><b>两者都有，但它们是两条不同的路径，做的事也不一样。</b></p>
+<div class="table-wrap"><table><thead><tr>
+<th>路径</th>
+<th>需要硬件吗</th>
+<th>谁出等级</th>
+<th>适合谁</th>
+</tr></thead><tbody>
+<tr>
+<td><b>A. 接硬件验码器</b></td>
+<td><b>是</b>（要买一台，几万到十几万）</td>
+<td>验码器出，我们只收数据</td>
+<td>已有验码器 / 药企 / 出口客户</td>
+</tr>
+<tr>
+<td><b>B. 纯软件对接（API/文件）</b></td>
+<td><b>否</b></td>
+<td><b>没人出</b>，我们只对账</td>
+<td>只有我们这套的客户</td>
+</tr>
+<tr>
+<td><b>C. 什么都不接</b></td>
+<td>否</td>
+<td>都不出</td>
+<td>现在默认状态</td>
+</tr>
+</tbody></table></div>
+<p>★ <b>必须说清的一条：我们自己永远出不了等级。</b> 不是"以后优化就能出"，是物理上不行 —— 见第 4 节。</p>
+<hr>
+<h2 id="1-路径-a接硬件验码器">1. 路径 A：接硬件验码器</h2>
+<h3 id="11-验码器是什么">1.1 验码器是什么</h3>
+<p>一台专门的仪器。<b>它不是扫码枪，也不是工业相机。</b></p>
+<div class="table-wrap"><table><thead><tr>
+<th></th>
+<th>扫码枪 / 读码器</th>
+<th><b>验码器（Verifier）</b></th>
+</tr></thead><tbody>
+<tr>
+<td>干什么</td>
+<td>把码读出来</td>
+<td>按 ISO 标准<b>分级打分</b></td>
+</tr>
+<tr>
+<td>光学</td>
+<td>随便，能读到就行</td>
+<td><b>固定几何</b>：特定波长（660/890nm）、固定孔径（0.125–0.25mm）、四向 45° 打光、D65 光源</td>
+</tr>
+<tr>
+<td>校准</td>
+<td>不需要</td>
+<td><b>必须</b>用校准板（Calibration Conformance Card）定期对</td>
+</tr>
+<tr>
+<td>输出</td>
+<td>一串字符</td>
+<td>A–F 等级 + 每项分项分数 + 报告</td>
+</tr>
+<tr>
+<td>价格</td>
+<td>几百到几千</td>
+<td><b>几万到十几万</b></td>
+</tr>
+<tr>
+<td>典型型号</td>
+<td>Cognex DataMan 290、Keyence SR 系列</td>
+<td>Cognex <b>DataMan 475V</b>、REA <b>VeriCube / VeriMax</b>、Axicon</td>
+</tr>
+</tbody></table></div>
+<blockquote>关键：验码器出报告时，<b>照明、孔径、波长、距离、角度全都是标准规定的</b>， 换一个条件等级就变。所以它能出"可交付验收"的等级， 而我们用产线相机拍一张照片做不到。</blockquote>
+<h3 id="12-建议的型号按场景">1.2 建议的型号（按场景）</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>型号</th>
+<th>形态</th>
+<th>适合</th>
+</tr></thead><tbody>
+<tr>
+<td><b>Cognex DataMan 475V</b></td>
+<td>便携 / 台式</td>
+<td>抽检、留档、出厂检验。USB 接口简单</td>
+</tr>
+<tr>
+<td><b>REA VeriCube</b></td>
+<td>台式</td>
+<td>实验室级，医药包装常用，报告规范</td>
+</tr>
+<tr>
+<td><b>REA VeriMax Inline</b></td>
+<td>在线嵌入式</td>
+<td>产线全检（贵，要加装到包装线上）</td>
+</tr>
+<tr>
+<td>Axicon 系列</td>
+<td>台式</td>
+<td>欧洲系，价格相对低</td>
+</tr>
+</tbody></table></div>
+<p>★ <b>这些都还没买，也没实测过。</b> 列表来自厂商公开资料，不是我们的选型结论。 真要买，先拿自己的件去让厂家演示，别只看参数表。</p>
+<h3 id="13-怎么对接这是硬件对接的具体形态">1.3 怎么对接（这是"硬件对接"的具体形态）</h3>
+<p>验码器本体不产出"标准 API"，它产出的是<b>接口 + 厂商命令集</b>。三种接法：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>接口</th>
+<th>怎么接</th>
+<th>难度</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td><b>RS-232 串口</b></td>
+<td>读串口字符串，按厂商格式解析</td>
+<td>中</td>
+<td>老产线最常见。要处理波特率、起始符、校验</td>
+</tr>
+<tr>
+<td><b>以太网 TCP</b></td>
+<td>连 IP:port，收报文</td>
+<td>中</td>
+<td>灵活度最高，能传图像和统计数据</td>
+</tr>
+<tr>
+<td><b>DMCC 命令</b>（Cognex 专有）</td>
+<td>按命令集查询等级结果</td>
+<td>高</td>
+<td>厂商私有，要读手册，不通用</td>
+</tr>
+<tr>
+<td><b>文件导出</b>（USB 存 CSV/PDF）</td>
+<td>定时扫目录读文件</td>
+<td>低</td>
+<td><b>零协议对接，先做这个</b></td>
+</tr>
+<tr>
+<td>USB HID（模拟键盘）</td>
+<td>当键盘事件读</td>
+<td>低</td>
+<td>只能拿文本，拿不到完整分项</td>
+</tr>
+</tbody></table></div>
+<p><b>我的建议：第一版只做「文件导出」这一条。</b> 理由：</p>
+<ul>
+<li>零协议风险，验码器本来就能导出 CSV/PDF 报告</li>
+<li>客户抽检频率是"每批次一次"，不是每件 —— 读文件完全够</li>
+<li>等有人真的要求实时对接，再上串口/TCP</li>
+</ul>
+<h3 id="14-对接后能做什么价值在哪">1.4 对接后能做什么（价值在哪）</h3>
+<p>验码器<b>慢</b>（几秒一件），不可能在线全检。所以它的位置是：</p>
+<pre><code>产线全检（我们，秒级，每件）  →  报警"这批可能不行"
+        ↓ 挑出可疑批次
+抽检复核（验码器，离线，每批一次）  →  出 A–F 等级报告，给出货凭证
+        ↓
+两份数据对账  ← 这是我们能做的增量价值</code></pre>
+<p><b>对账这件事有真价值</b>：如果我们的相对趋势分和验码器的绝对等级对得上趋势 （比如我们连续掉，验码器确实降了一级），那我们就获得了一个<b>可声称的换算关系</b>。 反过来对不上，说明我们的指标设计有问题，得改。</p>
+<blockquote>这是唯一一条能让"我们的数"变成"能对外说的数"的路。 但它需要<b>至少几十对样本</b>才能建立换算，现在一对都没有。</blockquote>
+<hr>
+<h2 id="2-路径-b纯软件对接不买硬件">2. 路径 B：纯软件对接（不买硬件）</h2>
+<p><b>这条路径不需要任何新硬件。</b> 但它做的不是"出等级"，是"把已有的等级接进来"。</p>
+<p>三种数据来源：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>来源</th>
+<th>我们做什么</th>
+<th>状态</th>
+</tr></thead><tbody>
+<tr>
+<td>客户<b>已有</b>的验码器报告（CSV/PDF）</td>
+<td>导入，按批次对账</td>
+<td>⚠️ 未实现</td>
+</tr>
+<tr>
+<td>客户 MES/QMS 里的等级记录</td>
+<td>通过接口拉取</td>
+<td>⚠️ 未实现，等客户</td>
+</tr>
+<tr>
+<td>手工录入（工程师填）</td>
+<td>建表填</td>
+<td>⚠️ 未实现，最土但最实用</td>
+</tr>
+</tbody></table></div>
+<p><b>这条路径的意义</b>：很多药企<b>已经有验码器了</b>（合规要求，早就买了）。 你不需要再卖他硬件，只要把他的报告接进你的系统，就能做对账。</p>
+<p><b>这才是更可能的商业路径</b> —— 客户已经有硬件，我们卖的是"软件 + 对账 + 趋势"。</p>
+<hr>
+<h2 id="3-路径-c什么都不接现在就是这个状态">3. 路径 C：什么都不接（现在就是这个状态）</h2>
+<p>现在的真实能力：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>能力</th>
+<th>有吗</th>
+</tr></thead><tbody>
+<tr>
+<td>每件都算相对指标（八维）</td>
+<td>✅ 有</td>
+</tr>
+<tr>
+<td>场景门槛判定（够不够 C 级）</td>
+<td>⚠️ <b>有，但只是相对判断</b></td>
+</tr>
+<tr>
+<td>出 A–F 等级报告</td>
+<td>❌ <b>没有，也不会有</b></td>
+</tr>
+<tr>
+<td>导入验码器报告对账</td>
+<td>❌ 没有</td>
+</tr>
+<tr>
+<td>接硬件验码器</td>
+<td>❌ 没有</td>
+</tr>
+</tbody></table></div>
+<p><b>所以对外话术必须准确。</b> 不能含糊地说"可以对接验码器" —— 要分清是"接硬件"还是"导报告"，客户理解错了，交付时就变成纠纷。</p>
+<h3 id="31-三句话按客户情况选一句说">3.1 三句话，按客户情况选一句说</h3>
+<blockquote><b>客户说"我要 A–F 等级报告"</b> → "等级报告要验码器出。您有验码器吗？有的话我把它报告接进来做对账； 没有的话我可以推荐型号，但那是我帮您选型，不是我们出等级。"</blockquote>
+<blockquote><b>客户说"我就要你们出等级"</b> → "出不了。出等级要求固定光学几何 + 定期校准，我们用的是产线相机， 条件不满足，出了也是假的。您拿去做验收会被挑出来的。"</blockquote>
+<blockquote><b>客户说"我不用等级，只要能提前发现质量下滑"</b> → "这正是我们擅长的。每件都算、趋势可查、掉了就报警。 这是验码器做不到的 —— 它太慢，只能抽检。"</blockquote>
+<hr>
+<h2 id="4-为什么我们物理上出不了等级">4. 为什么我们物理上出不了等级</h2>
+<p>不是能力问题，是<b>光学条件</b>问题。等级标准要求：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>要求</th>
+<th>依据</th>
+<th>我们</th>
+</tr></thead><tbody>
+<tr>
+<td>照明：D65 6500K 或 45° 四向</td>
+<td>ISO 15415 第 7 章</td>
+<td>❌ 产线灯，方向不可控</td>
+</tr>
+<tr>
+<td>波长：660nm（红光）/ 890nm（红外）</td>
+<td>ISO 15416</td>
+<td>❌ 白光</td>
+</tr>
+<tr>
+<td>孔径：0.125 / 0.25mm 合成孔径</td>
+<td>ISO 15416</td>
+<td>❌ 镜头光圈 ≠ 标准孔径</td>
+</tr>
+<tr>
+<td>分辨率：≥5 像素/模块（码）/ ≥10 像素/笔画（字符）</td>
+<td>ISO 30116</td>
+<td>⚠️ 取决于实际安装距离</td>
+</tr>
+<tr>
+<td><b>校准</b>：用标准校准板定期对</td>
+<td>强制的</td>
+<td>❌ <b>完全没有</b></td>
+</tr>
+<tr>
+<td>重复性：≤ ±5%</td>
+<td>强制的</td>
+<td>❌ 未测</td>
+</tr>
+</tbody></table></div>
+<p><b>"校准"这一条是死线。</b> 等级的可信度建立在"这台仪器刚刚用标准板校验过"之上。 没校准的相机拍的数，跟另一台没校准的相机拍的数不可比 —— 更没法跟标准比。</p>
+<p>所以：<b>我们算的是同一台设备内部可比的相对量，这不是谦虚，是物理事实。</b></p>
+<hr>
+<h2 id="5-要不要做按什么顺序">5. 要不要做，按什么顺序</h2>
+<p><b>结论：先别买硬件。</b> 现在的瓶颈不是"出不了等级"，是"没有客户"。</p>
+<div class="table-wrap"><table><thead><tr>
+<th>顺序</th>
+<th>做什么</th>
+<th>前置条件</th>
+<th>成本</th>
+</tr></thead><tbody>
+<tr>
+<td>1</td>
+<td>路径 C（现状）+ 话术说准</td>
+<td>无</td>
+<td>0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>报告导入对账（路径 B）</td>
+<td>有一个有验码器的客户</td>
+<td>约 2 天开发</td>
+</tr>
+<tr>
+<td>3</td>
+<td>串口/TCP 接验码器（路径 A）</td>
+<td>客户明确要实时、且愿意为对接付费</td>
+<td>3–7 天 + 调试</td>
+</tr>
+<tr>
+<td>4</td>
+<td>自己买验码器</td>
+<td>有稳定收入，且要建换算表</td>
+<td>3–15 万</td>
+</tr>
+</tbody></table></div>
+<blockquote>★ 第 4 条为什么要等：买了之后<b>必须有人定期校准</b>，否则那台仪器半年后 出的数就不可信了，比没有更糟。这是持续的运维责任，不是一次性采购。</blockquote>
+<hr>
+<h2 id="6-待办">6. 待办</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>项</th>
+<th>状态</th>
+</tr></thead><tbody>
+<tr>
+<td>把上面三句话写进对外文案（站点 + 商谈要点）</td>
+<td>⚠️ 待做</td>
+</tr>
+<tr>
+<td>验码器报告导入（CSV 先做）</td>
+<td>⚠️ 未实现</td>
+</tr>
+<tr>
+<td>对账视图（我们的趋势 vs 验码器等级）</td>
+<td>⚠️ 未实现</td>
+</tr>
+<tr>
+<td>换算表建立</td>
+<td>❌ 缺样本，做不了</td>
+</tr>
+<tr>
+<td>型号实测</td>
+<td>❌ 没设备</td>
+</tr>
+</tbody></table></div>
+  </article>
+</div>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+
+
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.side-toc a'));
+  if (!links.length) return;
+  var targets = links.map(function (a) {
+    return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function sync() {
+    ticking = false;
+    var line = 120, cur = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].getBoundingClientRect().top <= line) cur = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
+
+  // 手机上目录会占满一屏，默认收起，点标题展开
+  var side = document.querySelector('.docs-side');
+  var title = document.querySelector('.side-title');
+  if (side && title && window.matchMedia('(max-width: 900px)').matches) {
+    side.setAttribute('data-open', '0');
+    title.addEventListener('click', function () {
+      side.setAttribute('data-open', side.getAttribute('data-open') === '0' ? '1' : '0');
+    });
+  }
+})();
+</script>
+</body>
+</html>

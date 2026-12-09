@@ -197,6 +197,77 @@ def cmd_quality(args) -> int:
     return 0 if rep.verdict in ("ok", "warn") else 2
 
 
+def cmd_verifier(args) -> int:
+    """说明验码器对接的三种路径，以及我们现在处在哪一条。
+
+    这个命令存在的理由：客户最常问的两句话是
+      「你们能出 A–F 等级吗？」
+      「对接验码器是不是又要买一台硬件？」
+    两句话都得在同一个地方答清楚，不能靠销售口头解释。
+    """
+    from .capabilities.verifier import (IntegrationMode, NEEDS_HARDWARE,
+                                        describe_capability)
+
+    mode = IntegrationMode(args.mode)
+    d = describe_capability(mode)
+
+    print(f"当前模式：{mode.value}")
+    print("─" * 72)
+    print(f"需要新硬件？　{'是' if d['needs_hardware'] else '否'}")
+    print(f"　{d['hardware_hint']}")
+    print()
+    print(f"等级由谁出？　{d['grade_owner']}")
+    print(f"我们做什么？　{d['what_we_do']}")
+    print(f"对外怎么说？　{d['claim']}")
+    print()
+    print(f"为什么我们不出等级：")
+    # 按标点折行，避免终端上一行太长
+    why = d["why_not"]
+    width = 68
+    line = "  "
+    for ch in why:
+        if len(line) >= width and ch in "，。；：":
+            print(line + ch)
+            line = "  "
+        else:
+            line += ch
+    if line.strip():
+        print(line)
+
+    print()
+    print("三种路径对照：")
+
+    def dw(s: str) -> int:
+        """显示宽度：中日韩字符算 2，其余算 1。
+
+        ★ 不能用 len() 对齐 —— 中文是双宽，len("不接验码器")==5 但屏幕占 10 格。
+          不处理的话三张表永远歪。
+        """
+        import unicodedata
+        return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in s)
+
+    def pad(s: str, width: int) -> str:
+        return s + " " * max(0, width - dw(s))
+
+    print(f"  {pad('路径', 18)}{pad('要硬件', 9)}{pad('等级由谁出', 16)}我们做什么")
+    print("  " + "-" * 74)
+    rows = [
+        (IntegrationMode.NONE, "不接验码器"),
+        (IntegrationMode.REPORT_IMPORT, "导报告（纯软件）"),
+        (IntegrationMode.HARDWARE_DIRECT, "直连验码器"),
+    ]
+    for m, label in rows:
+        dd = describe_capability(m)
+        mark = "  ← 当前" if m == mode else ""
+        print(f"  {pad(label, 18)}{pad('是' if NEEDS_HARDWARE[m] else '否', 9)}"
+              f"{pad('验码器', 16)}{dd['what_we_do'][:30]}{mark}")
+
+    if args.json:
+        print("\n--- JSON ---")
+        print(json.dumps(d, ensure_ascii=False, indent=1))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="codeqc",
@@ -236,6 +307,13 @@ def main(argv: list[str] | None = None) -> int:
                      help="列出每条指标的标准依凭与可声称范围")
     p_q.add_argument("--json", action="store_true", help="额外输出 JSON")
     p_q.set_defaults(func=cmd_quality)
+
+    p_v = sub.add_parser("verifier", help="说明验码器对接的三种路径（等级由谁出）")
+    p_v.add_argument("--mode", default="none",
+                     choices=["none", "report_import", "hardware_direct"],
+                     help="要说明哪条路径。none=不接（默认）")
+    p_v.add_argument("--json", action="store_true", help="额外输出 JSON")
+    p_v.set_defaults(func=cmd_verifier)
 
     a = ap.parse_args(argv)
     try:

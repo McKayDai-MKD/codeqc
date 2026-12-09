@@ -51,7 +51,8 @@ run_py tests/test_camera.py
 # 走 pytest（这两个文件是标准 pytest 写法，不是脚本式）
 echo "▶ tests/test_quality.py + test_quality_regressions.py"
 if out=$(PYTHONPATH="$PWD/src" "$PY" -m pytest tests/test_quality.py \
-        tests/test_quality_regressions.py -q 2>&1); then
+        tests/test_quality_regressions.py tests/test_quality_standards.py \
+        tests/test_verifier.py -q 2>&1); then
   echo "$out" | tail -2
   PASS=$((PASS + 1))
 else

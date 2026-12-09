@@ -49,6 +49,7 @@
       <a href="#capability">能力</a>
       <a href="#arch">架构</a>
       <a href="#quality">质量量化</a>
+      <a href="#verifier">验码器</a>
       <a href="#support">协议硬件</a>
       <a href="#roadmap">路线图</a>
       <a href="#start">快速开始</a>
@@ -686,6 +687,131 @@
   </div>
 </section>
 
+<!-- ═══════════ 验码器对接 ═══════════ -->
+<section class="sec" id="verifier">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker">Verifier Integration</span>
+      <h2>等级归验码器，<em>它是另一台设备</em></h2>
+      <p>
+        先说清三个概念，否则后面全是误会。<b>验码器不是读码器，也不是工业相机</b>：
+        它是一台专门按 ISO 标准给条码分级打分的仪器，几万到十几万，
+        而且必须定期用校准板对过才可信。
+      </p>
+    </div>
+
+    <div class="vrf-2">
+      <div class="vrf-col bad">
+        <div class="vc-head">读码器 / 工业相机</div>
+        <ul>
+          <li>干什么：把码读出来</li>
+          <li>光学：随便，能读到就行</li>
+          <li>校准：不需要</li>
+          <li>输出：一串字符</li>
+          <li>价格：几百到几千</li>
+        </ul>
+        <div class="vc-foot">→ 这就是我们用的</div>
+      </div>
+      <div class="vrf-col good">
+        <div class="vc-head">验码器（Verifier）</div>
+        <ul>
+          <li>干什么：按 ISO 标准<b>分级打分</b></li>
+          <li>光学：<b>固定几何</b>（660/890nm、0.125–0.25mm 孔径、四向 45° 打光、D65）</li>
+          <li>校准：<b>必须</b>用校准板定期对</li>
+          <li>输出：A–F 等级 + 每项分项分</li>
+          <li>价格：<b>几万到十几万</b></li>
+        </ul>
+        <div class="vc-foot">→ 等级只能它出</div>
+      </div>
+    </div>
+
+    <h3 class="sub-h">三条路径，硬件归属不一样</h3>
+
+    <div class="path-grid">
+      <div class="path-card current">
+        <div class="pc-top">
+          <span class="pc-tag ok">当前</span>
+          <span class="pc-name">不接验码器</span>
+        </div>
+        <div class="pc-row"><span>要新硬件</span><b class="no">否</b></div>
+        <div class="pc-row"><span>等级由谁出</span><b class="dim">都不出</b></div>
+        <div class="pc-row"><span>我们做什么</span><b>八维相对指标 + 趋势 + 报警</b></div>
+        <p class="pc-note">每件都算，掉了就报警。验码器做不到这个 —— 它太慢。</p>
+      </div>
+
+      <div class="path-card">
+        <div class="pc-top">
+          <span class="pc-tag mid">推荐先做</span>
+          <span class="pc-name">导报告（纯软件）</span>
+        </div>
+        <div class="pc-row"><span>要新硬件</span><b class="yes">否</b></div>
+        <div class="pc-row"><span>等级由谁出</span><b>客户已有的验码器</b></div>
+        <div class="pc-row"><span>我们做什么</span><b>导入 CSV/PDF 报告，按批次对账</b></div>
+        <p class="pc-note">
+          药企本来就有验码器（合规要求早买了）。<b>不用再买硬件</b>，
+          把他的报告接进来就行。
+        </p>
+      </div>
+
+      <div class="path-card">
+        <div class="pc-top">
+          <span class="pc-tag no">按需</span>
+          <span class="pc-name">直连验码器</span>
+        </div>
+        <div class="pc-row"><span>要新硬件</span><b class="no">是</b></div>
+        <div class="pc-row"><span>等级由谁出</span><b>验码器</b></div>
+        <div class="pc-row"><span>我们做什么</span><b>收等级、回填件级记录、对账</b></div>
+        <p class="pc-note">
+          串口 / TCP / DMCC 命令 / 文件导出。第一版<b>只做文件导出</b> ——
+          零协议风险，客户抽检频率本来就是每批一次。
+        </p>
+      </div>
+    </div>
+
+    <div class="honest" style="margin-top:24px">
+      <h3>为什么我们物理上出不了等级</h3>
+      <ul>
+        <li><b>照明不行。</b>标准要 D65 6500K 或四向 45°，现场是产线灯，方向不可控。</li>
+        <li><b>波长不行。</b>标准要 660nm 红光 / 890nm 红外，我们是白光。</li>
+        <li><b>孔径不行。</b>标准要 0.125–0.25mm 合成孔径，镜头光圈 ≠ 标准孔径。</li>
+        <li><b>校准这一条是死线。</b>等级的可信度建立在「这台仪器刚用标准板校验过」之上。
+            没校准的相机拍的数，跟另一台没校准的相机都不可比，更没法跟标准比。</li>
+        <li><b>重复性 ±5% 未测。</b></li>
+      </ul>
+      <p style="margin-top:14px;font-size:13.5px;color:var(--c-dim)">
+        所以：<b style="color:var(--c-text)">我们算的是同一台设备内部可比的相对量。
+        这不是谦虚，是物理事实。</b>三条路径里，等级全都归验码器，
+        代码里连「我们自己出等级」这个选项都没写。
+      </p>
+    </div>
+
+    <h3 class="sub-h">按客户情况，三句话选一句说</h3>
+    <div class="say-list">
+      <div class="say">
+        <div class="say-q">「我要 A–F 等级报告」</div>
+        <div class="say-a">
+          等级报告要验码器出。您有验码器吗？有的话我把它报告接进来做对账；
+          没有的话我可以帮您选型，但那是我帮您选，不是我们出等级。
+        </div>
+      </div>
+      <div class="say">
+        <div class="say-q">「我就要你们出等级」</div>
+        <div class="say-a">
+          出不了。出等级要求固定光学几何 + 定期校准，我们用产线相机，条件不满足，
+          出了也是假的 —— 您拿去做验收会被挑出来。
+        </div>
+      </div>
+      <div class="say">
+        <div class="say-q">「我不用等级，只要能提前发现质量下滑」</div>
+        <div class="say-a">
+          这正是我们擅长的。每件都算、趋势可查、掉了就报警。
+          这是验码器做不到的 —— 它太慢，只能抽检。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ═══════════ 流程示例 ═══════════ -->
 <section class="sec" id="pipeline">
   <div class="wrap">
@@ -1074,9 +1200,10 @@
       <div>
         <h4>文档</h4>
         <ul>
-          <li><a href="/docs/">全部六份</a></li>
+          <li><a href="/docs/">全部七份</a></li>
           <li><a href="/docs/ARCHITECTURE">架构说明</a></li>
           <li><a href="/docs/QUALITY-STANDARDS">质量与标准</a></li>
+          <li><a href="/docs/VERIFIER-INTEGRATION">验码器对接</a></li>
           <li><a href="/docs/PORTING">移植指南</a></li>
           <li><a href="/docs/CAPABILITY-GAPS">能力缺口</a></li>
         </ul>
