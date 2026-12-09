@@ -62,8 +62,9 @@
     </ul>
   </aside>
 
-  <article class="docs-body">
-    <div class="docs-kicker">docs / ARCHITECTURE.md</div>
+  <main id="main">
+    <article class="docs-body">
+      <div class="docs-kicker">docs / ARCHITECTURE.md</div>
 <h1 id="架构">架构</h1>
 <p>这份文档说明 codeqc 的结构，以及为什么这么分层。 读完之后你应该能：<b>看懂一个流程为什么那样执行、知道该在哪里加新能力</b>。</p>
 <hr>
@@ -381,7 +382,18 @@ SIGTERM → 等当前帧处理完 → 退出</code></pre>
 </ol>
 <p><b>不用写界面代码</b> —— 参数表单会自动生成。</p>
 <p>详见 <a href="https://github.com/McKayDai-MKD/codeqc/blob/main/CONTRIBUTING.md"><code>CONTRIBUTING.md</code></a>。</p>
-  </article>
+    <div class="related-block">
+      <div class="related-head">相关文档</div>
+      <div class="related-grid">
+      <a class="rel-card" href="/docs/DIFFICULTIES"><span class="rel-k">DIFFICULTIES</span><span class="rel-t">四个难点</span><span class="rel-d">真正卡住人的是什么，按难度排，逐个解决</span></a>
+      <a class="rel-card" href="/docs/PORTING"><span class="rel-k">PORTING</span><span class="rel-t">板型移植</span><span class="rel-d">换一块板子要改什么，六个障碍按难度排</span></a>
+      <a class="rel-card" href="/docs/UI-DESIGN"><span class="rel-k">UI-DESIGN</span><span class="rel-t">界面设计</span><span class="rel-d">三类使用者、防错设计、为什么只有三个按钮</span></a>
+      <a class="rel-card rel-all" href="/docs/"><span class="rel-k">index</span><span class="rel-t">全部文档（十份）</span><span class="rel-d">按主题浏览：架构、质量、对接、运维、能力缺口</span></a>
+      </div>
+    </div>
+
+    </article>
+  </main>
 </div>
 
 <footer class="ft">

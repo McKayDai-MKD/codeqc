@@ -55,8 +55,9 @@
     </ul>
   </aside>
 
-  <article class="docs-body">
-    <div class="docs-kicker">docs / ALERTING.md</div>
+  <main id="main">
+    <article class="docs-body">
+      <div class="docs-kicker">docs / ALERTING.md</div>
 <h1 id="上报-趋势-告警三层怎么分">上报 · 趋势 · 告警：三层怎么分</h1>
 <blockquote>2026-12-09 ｜ 起因：被问「是不是代表需要有个小型的上报系统 + 趋势判断系统 + 报警系统？」</blockquote>
 <hr>
@@ -266,7 +267,18 @@ codeqc alert routes</code></pre>
 <blockquote><b>"断网了还能报警吗？"</b> → "能看，但推不出去。本地日志和屏幕横幅不依赖网络 —— 这是硬设计，因为产线断网是常态。"</blockquote>
 <blockquote><b>"能推到钉钉/微信吗？"</b> → "逻辑做完了，发送还没接。现在能写本地日志。"</blockquote>
 <p>★ 最后一句要说实话：能做的说能做，没接的说没接。 客户现场一试就知道真假。</p>
-  </article>
+    <div class="related-block">
+      <div class="related-head">相关文档</div>
+      <div class="related-grid">
+      <a class="rel-card" href="/docs/CALIBRATION-MAINTENANCE"><span class="rel-k">CALIBRATION-MAINTENANCE</span><span class="rel-t">校准与维护</span><span class="rel-d">要不要校准、多久维护一次、业界怎么做</span></a>
+      <a class="rel-card" href="/docs/DOWNSTREAM"><span class="rel-k">DOWNSTREAM</span><span class="rel-t">结果往哪去</span><span class="rel-d">PLC/MES/追溯平台，谁接收、我们支持到哪</span></a>
+      <a class="rel-card" href="/docs/QUALITY-STANDARDS"><span class="rel-k">QUALITY-STANDARDS</span><span class="rel-t">质量与标准</span><span class="rel-d">我们的指标对到哪个标准，能声称到什么程度</span></a>
+      <a class="rel-card rel-all" href="/docs/"><span class="rel-k">index</span><span class="rel-t">全部文档（十份）</span><span class="rel-d">按主题浏览：架构、质量、对接、运维、能力缺口</span></a>
+      </div>
+    </div>
+
+    </article>
+  </main>
 </div>
 
 <footer class="ft">

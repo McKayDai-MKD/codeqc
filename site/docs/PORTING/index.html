@@ -52,8 +52,9 @@
     </ul>
   </aside>
 
-  <article class="docs-body">
-    <div class="docs-kicker">docs / PORTING.md</div>
+  <main id="main">
+    <article class="docs-body">
+      <div class="docs-kicker">docs / PORTING.md</div>
 <h1 id="板型移植指南">板型移植指南</h1>
 <blockquote>版本 v0.1 ｜ 2026-12-07 <b>目的</b>：让别人拿一块新板子，能照着这份文档把它跑起来。 <b>前提诚实说明</b>：这份文档描述的抽象层，目前<b>只在一个平台（x86 + Ubuntu）上验证过</b>。 接口形状很可能在接第二块板子时被推翻。这是已知风险，不藏着。</blockquote>
 <hr>
@@ -264,7 +265,18 @@ print(board.missing())     # 应该返回 []</code></pre>
 <p>所以：<b>说「这是标准」还早。说「这是一个尝试中的接口约定」准确。</b></p>
 <hr>
 <p><i>本文档随移植进展更新。有第二块真实板子后，§5 和 §6 的结论会有变化。</i></p>
-  </article>
+    <div class="related-block">
+      <div class="related-head">相关文档</div>
+      <div class="related-grid">
+      <a class="rel-card" href="/docs/ARCHITECTURE"><span class="rel-k">ARCHITECTURE</span><span class="rel-t">架构</span><span class="rel-d">三层结构、四接口、为什么这么分</span></a>
+      <a class="rel-card" href="/docs/DIFFICULTIES"><span class="rel-k">DIFFICULTIES</span><span class="rel-t">四个难点</span><span class="rel-d">真正卡住人的是什么，按难度排，逐个解决</span></a>
+      <a class="rel-card" href="/docs/CAPABILITY-GAPS"><span class="rel-k">CAPABILITY-GAPS</span><span class="rel-t">能力缺口</span><span class="rel-d">做不到什么，以及为什么还没做</span></a>
+      <a class="rel-card rel-all" href="/docs/"><span class="rel-k">index</span><span class="rel-t">全部文档（十份）</span><span class="rel-d">按主题浏览：架构、质量、对接、运维、能力缺口</span></a>
+      </div>
+    </div>
+
+    </article>
+  </main>
 </div>
 
 <footer class="ft">

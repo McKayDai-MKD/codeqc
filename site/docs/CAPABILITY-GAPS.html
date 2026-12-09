@@ -66,8 +66,9 @@
     </ul>
   </aside>
 
-  <article class="docs-body">
-    <div class="docs-kicker">docs / CAPABILITY-GAPS.md</div>
+  <main id="main">
+    <article class="docs-body">
+      <div class="docs-kicker">docs / CAPABILITY-GAPS.md</div>
 <h1 id="能力补漏第二轮">能力补漏（第二轮）</h1>
 <blockquote>日期：2026-12-07 ｜ 触发：补完运维层后重新对同类产品做一次全面比对，发现仍有遗漏 方法：从 <code>libon_system.so</code>（1509 个函数）按功能类别扫描，找我们架构里没覆盖的 <b>结论：又找到 3 个必须补的能力，架构从 29 → 34 个单元</b></blockquote>
 <hr>
@@ -654,7 +655,18 @@ CREATE INDEX idx_result_ts ON detect_record(result, ts);</code></pre>
 <p>这些都必须问客户。<b>自己猜着做，做出来必然不匹配。</b></p>
 <h3 id="115-暂时的替代方案">11.5 暂时的替代方案</h3>
 <p>现场调试阶段可以用 <code>free_running</code> + 人工控制产品移动， 或者 <code>single_shot</code> + 手动点一下。<b>但不能作为交付形态。</b></p>
-  </article>
+    <div class="related-block">
+      <div class="related-head">相关文档</div>
+      <div class="related-grid">
+      <a class="rel-card" href="/docs/DIFFICULTIES"><span class="rel-k">DIFFICULTIES</span><span class="rel-t">四个难点</span><span class="rel-d">真正卡住人的是什么，按难度排，逐个解决</span></a>
+      <a class="rel-card" href="/docs/QUALITY-STANDARDS"><span class="rel-k">QUALITY-STANDARDS</span><span class="rel-t">质量与标准</span><span class="rel-d">我们的指标对到哪个标准，能声称到什么程度</span></a>
+      <a class="rel-card" href="/docs/PORTING"><span class="rel-k">PORTING</span><span class="rel-t">板型移植</span><span class="rel-d">换一块板子要改什么，六个障碍按难度排</span></a>
+      <a class="rel-card rel-all" href="/docs/"><span class="rel-k">index</span><span class="rel-t">全部文档（十份）</span><span class="rel-d">按主题浏览：架构、质量、对接、运维、能力缺口</span></a>
+      </div>
+    </div>
+
+    </article>
+  </main>
 </div>
 
 <footer class="ft">

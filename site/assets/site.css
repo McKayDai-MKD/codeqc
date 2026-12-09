@@ -1096,3 +1096,22 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   html { scroll-behavior: auto; }
 }
+
+/* ══ 延伸阅读（正文区入口，同时解决 /docs/ 孤岛） ══ */
+.read-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.read-card {
+  display: block; text-decoration: none;
+  border: 1px solid var(--c-line2); border-radius: 6px;
+  background: var(--c-panel); padding: 16px 18px 18px;
+  transition: border-color .15s, background .15s;
+}
+.read-card:hover { border-color: var(--c-signal); background: rgba(61, 220, 151, .03); }
+.rc-k {
+  font-family: var(--mono); font-size: 10px; letter-spacing: 0.07em;
+  text-transform: uppercase; color: var(--c-faint); margin-bottom: 7px;
+}
+.rc-t { font-size: 14px; font-weight: 600; color: var(--c-text); margin-bottom: 7px; }
+.read-card:hover .rc-t { color: var(--c-signal); }
+.read-card p { margin: 0; font-size: 12.5px; color: var(--c-dim); line-height: 1.7; }
+
+@media (max-width: 1000px) { .read-grid { grid-template-columns: 1fr; } }

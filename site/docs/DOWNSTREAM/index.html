@@ -57,11 +57,18 @@
       <li><a href="#5-一个必须说清的设计原则" class="d2">5. 一个必须说清的设计原则</a></li>
       <li><a href="#6-对外话术" class="d2">6. 对外话术</a></li>
       <li><a href="#7-待办" class="d2">7. 待办</a></li>
+      <li><a href="#8-判定详情页2026-12-09-已完成" class="d2">8. ★ 判定详情页（2026-12-09 已完成）</a></li>
+      <li><a href="#两个入口" class="d3">两个入口</a></li>
+      <li><a href="#详情里有什么" class="d3">详情里有什么</a></li>
+      <li><a href="#三个设计决定" class="d3">三个设计决定</a></li>
+      <li><a href="#顺手修的三个-bug" class="d3">顺手修的三个 bug</a></li>
+      <li><a href="#还缺什么" class="d3">还缺什么</a></li>
     </ul>
   </aside>
 
-  <article class="docs-body">
-    <div class="docs-kicker">docs / DOWNSTREAM.md</div>
+  <main id="main">
+    <article class="docs-body">
+      <div class="docs-kicker">docs / DOWNSTREAM.md</div>
 <h1 id="结果往哪去下游接收方全景">结果往哪去：下游接收方全景</h1>
 <blockquote>2026-12-09 ｜ 起因：被问「识别经过一系列处理后的结果，最终是不是要有个什么系统接收？不然检测了个寂寞？」</blockquote>
 <hr>
@@ -383,7 +390,87 @@ row["reason"]       # ''</code></pre>
 </tr>
 </tbody></table></div>
 <blockquote>★ 第 1 条最重要，而且<b>不需要客户配合、不需要买任何东西</b>。</blockquote>
-  </article>
+<hr>
+<h2 id="8-判定详情页2026-12-09-已完成">8. ★ 判定详情页（2026-12-09 已完成）</h2>
+<p>前面说的"最大的缺口不是接口，是详情无处可看" —— 现在已经补上。</p>
+<h3 id="两个入口">两个入口</h3>
+<ol>
+<li><b>生产页事件流</b>：操作工看到 NG，当场点开那一条</li>
+<li><b>统计页明细表</b>：班组长/工程师翻历史，点任意一行</li>
+</ol>
+<h3 id="详情里有什么">详情里有什么</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>区块</th>
+<th>内容</th>
+</tr></thead><tbody>
+<tr>
+<td>判定块</td>
+<td>大号 OK/NG + 原因（如"模糊:序列号"）</td>
+</tr>
+<tr>
+<td>识别文本</td>
+<td>完整文本，mono 字体便于核对</td>
+</tr>
+<tr>
+<td>八维指标</td>
+<td>值 / 等级 / 对比基线偏移</td>
+</tr>
+</tbody></table></div>
+<h3 id="三个设计决定">三个设计决定</h3>
+<p><b>① 按偏差大小排序，不是按固定顺序</b></p>
+<p>操作工打开详情，第一眼要看到<b>主因</b>。所以偏离基线最多的排最前。 固定顺序（比如按拼音）看着整齐，但每次都要扫一遍才知道问题在哪。</p>
+<p><b>② 设备状态项明确标"设备"并沉底</b></p>
+<p>照明水平不是判 NG 的理由，混在质量项里会误导。 所以给它一个蓝色"设备"小标，而且永远排最后。</p>
+<p><b>③ 前端容差必须等于后端容差</b></p>
+<p>详情页标黄/标红的阈值，跟 <code>baseline.py</code> 的 <code>DRIFT_TOLERANCE</code> 是同一套数。 两边不一致会出现两种矛盾，现场会直接不信任系统：</p>
+<ul>
+<li>告警没响，但详情页标红了</li>
+<li>告警响了，但详情页是绿的</li>
+</ul>
+<p><code>tests/test_frontend_parity.py</code> 守着这条，改一处忘了另一处会直接红。</p>
+<h3 id="顺手修的三个-bug">顺手修的三个 bug</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>bug</th>
+<th>现象</th>
+<th>原因</th>
+</tr></thead><tbody>
+<tr>
+<td>等级列全空</td>
+<td>"级"列永远是 —</td>
+<td>记录时只存了数值，没存等级</td>
+</tr>
+<tr>
+<td>等级一条都没存进去</td>
+<td>同上</td>
+<td>条件写成 <code>gk not in slim</code>，而 gk 本身就在 slim 里，应该是 <code>gk+"_grade" not in slim</code></td>
+</tr>
+<tr>
+<td>点开详情报错</td>
+<td><code>Assignment to constant variable</code></td>
+<td><code>keys</code> 用 <code>const</code> 声明后又重新赋值</td>
+</tr>
+</tbody></table></div>
+<h3 id="还缺什么">还缺什么</h3>
+<ul>
+<li><b>没有图像</b>：详情里看不到当时那张图。要做得先定"图像存不存、存多久"</li>
+</ul>
+<p>（一张图几百 KB，7 天明细全存会很占空间），这是产品决策不是技术问题。</p>
+<ul>
+<li><b>不能改判/标注</b>：操作工发现系统判错了，没有"这件其实是良品"的入口。</li>
+<li><b>不能从详情跳到趋势</b>：想看"这个指标最近怎么走的"要切到统计页自己找。</li>
+</ul>
+    <div class="related-block">
+      <div class="related-head">相关文档</div>
+      <div class="related-grid">
+      <a class="rel-card" href="/docs/ALERTING"><span class="rel-k">ALERTING</span><span class="rel-t">上报与告警</span><span class="rel-d">采集、趋势、告警三层怎么分，五条硬规则</span></a>
+      <a class="rel-card" href="/docs/QUALITY-STANDARDS"><span class="rel-k">QUALITY-STANDARDS</span><span class="rel-t">质量与标准</span><span class="rel-d">我们的指标对到哪个标准，能声称到什么程度</span></a>
+      <a class="rel-card" href="/docs/UI-DESIGN"><span class="rel-k">UI-DESIGN</span><span class="rel-t">界面设计</span><span class="rel-d">三类使用者、防错设计、为什么只有三个按钮</span></a>
+      <a class="rel-card rel-all" href="/docs/"><span class="rel-k">index</span><span class="rel-t">全部文档（十份）</span><span class="rel-d">按主题浏览：架构、质量、对接、运维、能力缺口</span></a>
+      </div>
+    </div>
+
+    </article>
+  </main>
 </div>
 
 <footer class="ft">

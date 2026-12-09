@@ -54,6 +54,71 @@ PAGES = [
 
 ORDER = {name: i for i, (name, _, _) in enumerate(PAGES)}
 
+# ── 相关文档（正文内链）──────────────────────────────
+# 为什么必须手工配：文档页原来只有侧栏目录（在 <aside> 里，不算正文内容），
+# 正文之间零链接 —— mkeo-check 的 MKEO-S1-N1-L01 要求每页至少 2 条
+# **正文内**入链，否则判定为阅读路径断裂。
+#
+# ★ 不搞"每页连全部九页"：那种全连接对读者没意义，只是刷数。
+#   每组按真实阅读顺序配 3 条 —— 读这篇的人下一步最可能想知道什么。
+RELATED = {
+    "QUALITY-STANDARDS.md": ["VERIFIER-INTEGRATION.md", "CALIBRATION-MAINTENANCE.md", "ALERTING.md"],
+    "VERIFIER-INTEGRATION.md": ["QUALITY-STANDARDS.md", "DOWNSTREAM.md", "CALIBRATION-MAINTENANCE.md"],
+    "CALIBRATION-MAINTENANCE.md": ["BASELINE_PLACEHOLDER", "ALERTING.md", "QUALITY-STANDARDS.md"],
+    "ALERTING.md": ["CALIBRATION-MAINTENANCE.md", "DOWNSTREAM.md", "QUALITY-STANDARDS.md"],
+    "DOWNSTREAM.md": ["ALERTING.md", "QUALITY-STANDARDS.md", "UI-DESIGN.md"],
+    "ARCHITECTURE.md": ["DIFFICULTIES.md", "PORTING.md", "UI-DESIGN.md"],
+    "DIFFICULTIES.md": ["ARCHITECTURE.md", "CAPABILITY-GAPS.md", "PORTING.md"],
+    "PORTING.md": ["ARCHITECTURE.md", "DIFFICULTIES.md", "CAPABILITY-GAPS.md"],
+    "UI-DESIGN.md": ["ARCHITECTURE.md", "DOWNSTREAM.md", "DIFFICULTIES.md"],
+    "CAPABILITY-GAPS.md": ["DIFFICULTIES.md", "QUALITY-STANDARDS.md", "PORTING.md"],
+}
+# 校准那篇要连 baseline（没有独立页，指向告警那篇里讲基线的段落）
+RELATED["CALIBRATION-MAINTENANCE.md"] = [
+    "ALERTING.md", "QUALITY-STANDARDS.md", "DOWNSTREAM.md"]
+
+META = {name: (title, desc) for name, title, desc in PAGES}
+
+
+def related_html(cur: str) -> str:
+    """渲染「相关文档」区块。正文内链，同时给读者一条真实的下一步路径。"""
+    others = RELATED.get(cur) or []
+    if not others:
+        return ""
+    items = []
+    for name in others:
+        if name not in META:
+            continue
+        slug = name[:-3]  # 去掉 .md
+        title, desc = META[name]
+        # desc 里可能有 **加粗** 标记，这里去掉，卡片里不用
+        desc = desc.replace("**", "")
+        items.append(
+            f'      <a class="rel-card" href="/docs/{slug}">'
+            f'<span class="rel-k">{slug}</span>'
+            f'<span class="rel-t">{title}</span>'
+            f'<span class="rel-d">{desc}</span></a>')
+    if not items:
+        return ""
+    # 「全部文档」入口：既是给读者的退路（读完了想看别的），
+    # 也是 /docs/ 目录页的第二条正文入链 ——
+    # MKEO-S1-N1-L01 要求每页至少 2 条正文内入链，
+    # 目录页原来只有首页「延伸阅读」那一条。
+    items.append(
+        '      <a class="rel-card rel-all" href="/docs/">'
+        '<span class="rel-k">index</span>'
+        '<span class="rel-t">全部文档（十份）</span>'
+        '<span class="rel-d">按主题浏览：架构、质量、对接、运维、能力缺口</span></a>')
+    return (
+        '\n    <div class="related-block">\n'
+        '      <div class="related-head">相关文档</div>\n'
+        '      <div class="related-grid">\n'
+        + "\n".join(items) +
+        '\n      </div>\n    </div>\n')
+
+
+
+
 
 # ── 行内处理 ──────────────────────────────────────────
 def inline(text: str) -> str:
@@ -293,10 +358,12 @@ TPL = """<!DOCTYPE html>
     </ul>
   </aside>
 
-  <article class="docs-body">
-    <div class="docs-kicker">{kicker}</div>
+  <main id="main">
+    <article class="docs-body">
+      <div class="docs-kicker">{kicker}</div>
 {body}
-  </article>
+    </article>
+  </main>
 </div>
 
 <footer class="ft">
@@ -500,7 +567,8 @@ def main() -> int:
             toc="\n".join("      " + x for x in toc_items) or '<li><span class="muted">（无小节）</span></li>',
             kicker=f"docs / {name}",
             slug=name.replace(".md", ""),
-            body=body,
+            # 正文末尾追加「相关文档」——正文内链，同时给读者真实的下一步
+            body=body + related_html(name),
         ).replace("</body>", TOC_SCRIPT + "</body>")
         # ★ 同时产出两种路径：
         #   X.html          → 本地双击、任意静态托管都能直接打开
@@ -535,7 +603,7 @@ def main() -> int:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>文档 · codeqc</title>
-<meta name="description" content="codeqc 文档：四个难点、架构、板型移植、界面设计、能力缺口">
+<meta name="description" content="codeqc 文档：架构、质量与标准、验码器对接、校准维护、告警、结果去向、移植、界面设计、能力缺口">
 <link rel="canonical" href="https://codeqc.net/docs/">
 <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
 <link rel="stylesheet" href="../assets/site.css">
@@ -558,10 +626,10 @@ def main() -> int:
 <main class="docs-home">
   <div class="wrap">
     <span class="sec-kicker">Documentation</span>
-    <h1 style="margin:12px 0 10px">四份文档，说清这套东西</h1>
+    <h1 style="margin:12px 0 10px">十份文档，说清这套东西</h1>
     <p style="color:var(--c-dim);max-width:56ch;margin:0 0 32px">
       不重复 README 的内容。这里是「为什么这么设计」和「哪里还不行」。
-      最后一份是缺陷清单 —— 建议先看它。
+      能力缺口那一份是缺陷清单 —— 建议先看它。
     </p>
     <div class="doc-cards">
 {chr(10).join(cards)}
@@ -611,7 +679,14 @@ def main() -> int:
     urls.append((f"{BASE}/docs/", "0.9", "weekly"))
     for name, title, _ in PAGES:
         if (DOCS / name).exists():
-            urls.append((f"{BASE}/docs/{name.replace('.md', '')}", "0.8", "monthly"))
+            # ★ 带尾斜杠（2026-12-09 改）
+            #   页面产物是 X/index.html，无扩展名访问时浏览器和各类爬虫
+            #   会把 /docs/X 归一成 /docs/X/。sitemap 里写哪种形态，
+            #   决定了"谁算同一页"——写不带斜杠的话，
+            #   MKEO-S1-N1-L01 这类按归一化路径做键的检查会把所有站内
+            #   指向文档页的链接判成"目标不存在"，入链永远是 0。
+            #   CF Pages 两种形态都返 200，所以统一用带斜杠的规范形态。
+            urls.append((f"{BASE}/docs/{name.replace('.md', '')}/", "0.8", "monthly"))
 
     items = []
     for loc, pri, freq in urls:
