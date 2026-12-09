@@ -48,7 +48,12 @@ CREATE TABLE IF NOT EXISTS judge_log (
     ng_fields   TEXT    NOT NULL DEFAULT '',  -- 逗号分隔
     elapsed_ms  INTEGER NOT NULL DEFAULT 0,
     text_hash   TEXT    NOT NULL DEFAULT '',  -- 识别文本的短哈希，查重复
-    text_head   TEXT    NOT NULL DEFAULT ''   -- 前 60 字
+    text_head   TEXT    NOT NULL DEFAULT '',  -- 前 60 字
+    -- ★ 2026-12-09 新增：指标快照（JSON）
+    --   原来只有 ok/reason，八维指标算完就丢了。
+    --   后果：操作工问"这件为什么 NG"，界面上答不出来 —— 只能看到 NG 两个大字。
+    --   这正是"检测了个寂寞"的真实含义。
+    metrics_json TEXT   NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_log_ts     ON judge_log(ts);
 CREATE INDEX IF NOT EXISTS idx_log_ok     ON judge_log(ok, ts);
@@ -163,6 +168,7 @@ class Record(BaseCapability):
             # NORMAL：比 FULL 快很多，断电可能丢最后几条（我们已经接受这个）
             self._db.execute("PRAGMA synchronous=NORMAL")
             self._db.executescript(SCHEMA)
+            self._migrate()
             self._db.commit()
         except Exception as e:
             raise CapabilityError(f"无法打开数据库 {path}：{e}", "E_DB_OPEN")
@@ -194,6 +200,10 @@ class Record(BaseCapability):
             ng_fields = [x for x in ng_fields.split(",") if x]
         text = str(inputs.get("text") or "")[:60]
         elapsed = int(inputs.get("elapsed_ms") or inputs.get("total_ms") or 0)
+        # ★ 指标快照：流程里 quality 节点的输出（metrics 字典）
+        metrics = inputs.get("metrics") or {}
+        if not isinstance(metrics, dict):
+            metrics = {}
 
         recipe = str(inputs.get("recipe") or p.get("recipe") or "")
         shift = _shift_of(now) if p.get("shift_auto", True) else str(
@@ -202,9 +212,32 @@ class Record(BaseCapability):
         import hashlib
         th = hashlib.md5(text.encode("utf-8")).hexdigest()[:12] if text else ""
 
+        # 指标快照。只存有值的、且限长度 —— 明细表要控制体积
+        mj = ""
+        if metrics:
+            try:
+                import json as _json
+                slim = {k: round(v, 4) for k, v in metrics.items()
+                        if isinstance(v, (int, float))}
+                # ★ 不能直接对 JSON 字符串切片 —— 切出来半个 JSON 解析会失败，
+                #   整条指标全丢，比不存更糟（看起来像"这件没指标"）。
+                #   2026-12-09 实测：200 个指标时切片 → 读回来是 {}。
+                #   正确做法是按条目累加，装不下就停止，保证 JSON 始终合法。
+                LIMIT = 800
+                kept: dict[str, float] = {}
+                for k, v in slim.items():
+                    trial = {**kept, k: v}
+                    if len(_json.dumps(trial, ensure_ascii=False,
+                                       separators=(",", ":"))) > LIMIT:
+                        break
+                    kept = trial
+                mj = _json.dumps(kept, ensure_ascii=False, separators=(",", ":"))
+            except Exception:
+                mj = ""
+
         row = (now, time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)),
                shift, recipe, 1 if ok else 0, reason[:200],
-               ",".join(str(x) for x in ng_fields)[:200], elapsed, th, text)
+               ",".join(str(x) for x in ng_fields)[:200], elapsed, th, text, mj)
 
         with self._lock:
             self._buf.append(row)
@@ -237,6 +270,36 @@ class Record(BaseCapability):
                 "written": self._written,
                 "db": self._path}
 
+    def _migrate(self) -> None:
+        """给老库补新列。
+
+        ★ CREATE TABLE IF NOT EXISTS 对**已存在的表**是空操作 ——
+          老库升级上来不会自动加列，插入就会报 "no such column"。
+          现场升级时这个坑很致命：程序起不来，检测全停。
+
+          策略：加列（ADD COLUMN 是 O(1) 操作，SQLite 支持且不重写数据）。
+          不做"重建表"那套 —— 会丢历史数据。
+        """
+        want = {
+            "judge_log": [
+                ("metrics_json", "TEXT NOT NULL DEFAULT ''"),
+            ],
+        }
+        for table, cols in want.items():
+            try:
+                have = {r[1] for r in
+                        self._db.execute(f"PRAGMA table_info({table})").fetchall()}
+            except Exception:
+                continue
+            for name, decl in cols:
+                if name in have:
+                    continue
+                try:
+                    self._db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+                except Exception:
+                    # 加不上也不该让整个模块起不来 —— 记录模块不能变成故障点
+                    pass
+
     def flush(self) -> dict:
         """强制落盘。停止服务、断电前调。"""
         with self._lock:
@@ -251,8 +314,8 @@ class Record(BaseCapability):
         try:
             self._db.executemany(
                 "INSERT INTO judge_log (ts,ts_text,shift,recipe,ok,reason,"
-                "ng_fields,elapsed_ms,text_hash,text_head) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?)", self._buf)
+                "ng_fields,elapsed_ms,text_hash,text_head,metrics_json) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?)", self._buf)
             for (hour, shift, recipe), a in self._buf_hourly.items():
                 # ★ 这里踩过一个坑，必须用「读-改-写」而不是 SQL 里直接拼 JSON：
                 #   ng_reasons 是 JSON 文本，SQLite 的 UPSERT 无法对 JSON 内部键累加。
@@ -347,7 +410,7 @@ class Record(BaseCapability):
         """最近明细。给"刚才那件为什么 NG"看。"""
         self.flush()
         sql = ("SELECT ts_text,shift,recipe,ok,reason,ng_fields,elapsed_ms,"
-               "text_head FROM judge_log")
+               "text_head,metrics_json FROM judge_log")
         args: list[Any] = []
         if only_ng:
             sql += " WHERE ok=0"
@@ -357,12 +420,23 @@ class Record(BaseCapability):
             rows = self._db.execute(sql, args).fetchall()
         except Exception:
             return []
-        return [{
-            "ts": r[0], "shift": r[1], "recipe": r[2],
-            "ok": bool(r[3]), "reason": r[4],
-            "ng_fields": [x for x in (r[5] or "").split(",") if x],
-            "ms": r[6], "text": r[7],
-        } for r in rows]
+        out = []
+        for r in rows:
+            metrics = {}
+            if r[8]:
+                try:
+                    import json as _json
+                    metrics = _json.loads(r[8])
+                except Exception:
+                    metrics = {}
+            out.append({
+                "ts": r[0], "shift": r[1], "recipe": r[2],
+                "ok": bool(r[3]), "reason": r[4],
+                "ng_fields": [x for x in (r[5] or "").split(",") if x],
+                "ms": r[6], "text": r[7],
+                "metrics": metrics,
+            })
+        return out
 
     def hourly(self, hours: int = 24) -> list[dict]:
         """按小时趋势。给班组长看走势。"""

@@ -842,8 +842,13 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
 }
 .grade-tab td {
   padding: 12px 16px; border-bottom: 1px solid var(--c-line);
-  font-size: 12.5px; color: var(--c-dim); line-height: 1.65;
+  /* 表格正文用 --c-text 而不是 --c-dim：dim 在深色底上对比度不够，
+     整张表会显得发灰、读起来费劲 */
+  font-size: 12.5px; color: var(--c-text); line-height: 1.65;
 }
+/* 表头列（对象名）保持加粗强调，正文略微降一档但仍清晰 */
+.grade-tab td:not(:first-child) { color: var(--c-dim); }
+.grade-tab .gs { color: inherit; }
 .grade-tab tbody tr:last-child td { border-bottom: none; }
 .grade-tab td:first-child { color: var(--c-text); white-space: nowrap; }
 .grade-tab td b { color: var(--c-text); }
@@ -933,6 +938,36 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
 }
 .bb-punch b { color: var(--c-warn); }
 
+
+/* ══ 双车道（动作信号 vs 数据记录） ══ */
+.two-lane { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.lane {
+  border: 1px solid var(--c-line2); border-radius: 6px;
+  background: var(--c-panel); padding: 16px 18px 18px;
+}
+.lane.fast { border-left: 2px solid var(--c-signal); }
+.lane.slow { border-left: 2px solid var(--c-info); }
+.lane-head {
+  font-size: 14px; font-weight: 600; color: var(--c-text); margin-bottom: 6px;
+}
+.lane-q { font-size: 12px; color: var(--c-faint); margin-bottom: 12px; }
+.lane-q b { color: var(--c-dim); }
+.lane-flow-line {
+  font-family: var(--mono); font-size: 11.5px; color: var(--c-dim);
+  background: var(--c-void); border: 1px solid var(--c-line);
+  border-radius: 4px; padding: 10px 12px; line-height: 1.7;
+  margin-bottom: 11px;
+}
+.lane-flow-line b { color: var(--c-text); }
+.lane-meta { font-size: 11.5px; color: var(--c-faint); margin-bottom: 12px; }
+.lane-tag {
+  display: inline-block; font-family: var(--mono); font-size: 10px;
+  padding: 2px 7px; border-radius: 3px;
+}
+.lane-tag.have { color: var(--c-signal); background: rgba(61,220,151,.10); border: 1px solid rgba(61,220,151,.22); }
+.lane-tag.part { color: var(--c-warn); background: rgba(255,140,66,.08); border: 1px solid rgba(255,140,66,.22); }
+.gs.x { color: var(--c-faint); border: 1px solid var(--c-line2); }
+
 /* ══ 页脚 ══ */
 .ft { border-top: 1px solid var(--c-line); background: var(--c-void); padding: 40px 0 28px; }
 .ft-in { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 32px; }
@@ -1020,6 +1055,7 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
   }
   .vrf-2 { grid-template-columns: 1fr; }
   .layer-flow { grid-template-columns: 1fr; }
+  .two-lane { grid-template-columns: 1fr; }
   .std-terms { grid-template-columns: 1fr; }
   .path-grid { grid-template-columns: 1fr; }
   .road { grid-template-columns: 1fr; }

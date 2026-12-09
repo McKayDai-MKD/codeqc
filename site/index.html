@@ -51,6 +51,7 @@
       <a href="#quality">质量量化</a>
       <a href="#verifier">验码器</a>
       <a href="#maintenance">部署维护</a>
+      <a href="#downstream">结果去向</a>
       <a href="#support">协议硬件</a>
       <a href="#roadmap">路线图</a>
       <a href="#start">快速开始</a>
@@ -1075,6 +1076,127 @@
   </div>
 </section>
 
+<!-- ═══════════ 结果往哪去 ═══════════ -->
+<section class="sec" id="downstream">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker">Downstream</span>
+      <h2>判了之后，结果<em>必须有地方去</em></h2>
+      <p>
+        只有 OK / NG 一个信号，等于<b>判了、剔了、然后什么都没留下</b>。
+        结果分两类，去向完全不同 —— 用一条通道跑两件事，必然两头不落好。
+      </p>
+    </div>
+
+    <div class="two-lane">
+      <div class="lane fast">
+        <div class="lane-head">动作信号</div>
+        <div class="lane-q">要<b>快</b> —— 慢了产品就流走了</div>
+        <div class="lane-flow-line">OK/NG 一个 bit → <b>PLC</b> → 电磁阀/气缸 → 剔除</div>
+        <div class="lane-meta">毫秒级 · 必须</div>
+        <div class="lane-tag have">✅ 已有</div>
+      </div>
+      <div class="lane slow">
+        <div class="lane-head">数据记录</div>
+        <div class="lane-q">要<b>全</b> —— 漏了就没法追溯</div>
+        <div class="lane-flow-line">文本 + 指标 + 等级 + 图像 → <b>MES / QMS / 追溯库</b></div>
+        <div class="lane-meta">秒到分钟级 · 可批量</div>
+        <div class="lane-tag part">⚠️ 部分</div>
+      </div>
+    </div>
+
+    <h3 class="sub-h">下游有哪几种系统（按出现频率排）</h3>
+    <div class="grade-tab">
+      <table>
+        <thead><tr><th>接收方</th><th>干什么</th><th>我们支持到哪</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><b>PLC</b> / 运动控制</td>
+            <td>收 OK/NG，驱动剔除、报警灯、停线</td>
+            <td><span class="gs grading">✅ Modbus TCP / 裸 TCP / 文件</span></td>
+          </tr>
+          <tr>
+            <td><b>MES</b> 制造执行</td>
+            <td>批次管理、工单绑定、良率统计</td>
+            <td><span class="gs trend">⚠️ 只有 JSON 行出口，无标准接口</span></td>
+          </tr>
+          <tr>
+            <td><b>QMS / SPC</b></td>
+            <td>控制图、CPK、质量追溯、审计报告</td>
+            <td><span class="gs grading">✅ CSV 导出（SPC 软件都吃 CSV）</span></td>
+          </tr>
+          <tr>
+            <td><b>追溯平台</b>（药品/UDI）</td>
+            <td>追溯码上传国家平台</td>
+            <td><span class="gs x">✗ 不做（资质要求，该客户 ERP 做）</span></td>
+          </tr>
+          <tr>
+            <td><b>人工</b>（最容易被忽略）</td>
+            <td>操作工看屏幕、班组长看手机、质量部导 Excel</td>
+            <td><span class="gs trend">⚠️ 有生产页，但详情无处可看</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="honest" style="margin-top:22px">
+      <h3>最大的缺口不是接口，是「详情无处可看」</h3>
+      <ul>
+        <li><b>原来八维指标算完就丢。</b><code class="code-inline">judge_log</code> 只存了
+            ok / reason，操作工问「这件为什么 NG」界面上答不出来。</li>
+        <li><b>这才是"检测了个寂寞"的真正含义</b> ——
+            <span style="color:var(--c-warn)">判了，但没人知道为什么判。</span></li>
+        <li><b>已修存储层</b>：加 <code class="code-inline">metrics_json</code> 列 +
+            <b>老库自动迁移</b>（现场升级不会因缺列起不来）+ 历史数据不丢。</li>
+        <li><b>前端页面还没做</b> —— 数据有了，显示出来这步还没走。</li>
+      </ul>
+    </div>
+
+    <h3 class="sub-h">一个必须说清的原则：数据出口 ≠ 业务集成</h3>
+    <div class="mtx-2">
+      <div class="mtx">
+        <div class="mtx-head">数据出口（我们做）</div>
+        <table class="mtab wide">
+          <tbody>
+            <tr><td>谁做</td><td>我们</td></tr>
+            <tr><td>内容</td><td>格式清晰的 CSV / JSON / 数据库</td></tr>
+            <tr><td>承诺</td><td>「数据在这里，格式是这样」</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="mtx">
+        <div class="mtx-head">业务集成（客户 IT + 我们配合）</div>
+        <table class="mtab wide">
+          <tbody>
+            <tr><td>谁做</td><td>客户 IT 主导</td></tr>
+            <tr><td>内容</td><td>按客户 MES 的字段、时序、鉴权</td></tr>
+            <tr><td>承诺</td><td><b>不承诺「支持你们 MES」</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <p class="lead-note" style="margin-top:14px">
+      <b>原因很实在：MES 集成是无底洞。</b>客户改一次流程接口就得改一次，
+      工作量可能比卖设备还多。而且一旦承诺了，「传不上去」就变成我们的责任。
+    </p>
+
+    <div class="honest" style="margin-top:20px">
+      <h3>跟客户怎么说（四句）</h3>
+      <ul>
+        <li><b>「能传进我们 MES 吗？」</b> → 能传，但不做通用接口 ——
+            每家 MES 都不一样，通用版等于谁都用不了。
+            我们给标准数据出口，你们 IT 按格式接；配合联调按项目算。</li>
+        <li><b>「能接到追溯平台吗？」</b> → 码内容能给，但上传到国家平台通常走客户的
+            ERP/WMS —— 那有合规资质要求，不是我们该做的。</li>
+        <li><b>「我们小厂，没有 MES。」</b> → 那正好，您要的更简单：
+            屏幕上能看每件为什么判 NG，月底能导 Excel 给客户。</li>
+        <li><b>「会不会判了 NG 但我不知道为什么？」</b> →
+            <b>原来会，现在数据有了，页面还在做。</b></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
 <!-- ═══════════ 流程示例 ═══════════ -->
 <section class="sec" id="pipeline">
   <div class="wrap">
@@ -1463,12 +1585,13 @@
       <div>
         <h4>文档</h4>
         <ul>
-          <li><a href="/docs/">全部九份</a></li>
+          <li><a href="/docs/">全部十份</a></li>
           <li><a href="/docs/ARCHITECTURE">架构说明</a></li>
           <li><a href="/docs/QUALITY-STANDARDS">质量与标准</a></li>
           <li><a href="/docs/VERIFIER-INTEGRATION">验码器对接</a></li>
           <li><a href="/docs/CALIBRATION-MAINTENANCE">校准与维护</a></li>
           <li><a href="/docs/ALERTING">上报与告警</a></li>
+          <li><a href="/docs/DOWNSTREAM">结果往哪去</a></li>
           <li><a href="/docs/PORTING">移植指南</a></li>
           <li><a href="/docs/CAPABILITY-GAPS">能力缺口</a></li>
         </ul>
