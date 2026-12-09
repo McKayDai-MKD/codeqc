@@ -102,6 +102,80 @@ def cmd_run(args) -> int:
     return 0 if r.ok else 2
 
 
+def cmd_quality(args) -> int:
+    """对单张图出一份质量体检单。
+
+    这是"当场跑给你看"那条承诺的执行底座：
+    客户丢一张最难件的图过来，一条命令出识别串 + 八个维度的数，
+    不用搭流程、不用接相机、不用说好话。
+    """
+    import cv2
+    import numpy as np
+
+    from .capabilities.quality import evaluate
+
+    path = Path(args.image)
+    if not path.exists():
+        raise FileNotFoundError(str(path))
+
+    # ★ 不能直接用 cv2.imread：中文路径会静默返回 None
+    buf = np.frombuffer(path.read_bytes(), np.uint8)
+    img = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+    if img is None:
+        print(f"读不出图像：{path}（格式不支持？）", file=sys.stderr)
+        return 1
+
+    lines = []
+    if args.ocr:
+        try:
+            from .capabilities.ocr import OcrCapability
+            cap = OcrCapability()
+            cap.setup({"det_limit_side_len": args.limit})
+            out = cap.run({"image": img}, {})
+            lines = out.get("lines", [])
+            print(f"识别结果：{out.get('text', '')}")
+            print(f"        {len(lines)} 行，平均置信度 {out.get('avg_conf')}")
+            print()
+        except Exception as e:
+            print(f"OCR 未跑通（{e}），只出图像类指标\n", file=sys.stderr)
+
+    ref = None
+    if args.ref:
+        parts = [float(v) for v in args.ref.split(",")]
+        if len(parts) >= 2:
+            ref = {"x": parts[0], "y": parts[1],
+                   "tol_px": parts[2] if len(parts) > 2 else 12}
+
+    rep = evaluate(gray=img, lines=lines, ref_box=ref, auto_roi=not args.no_auto_roi)
+
+    print(f"{'指标':<16}{'值':>10}  状态   说明")
+    print("─" * 78)
+    for m in rep.metrics:
+        v = "  —  " if m.value is None else f"{m.value:.3f}"
+        g = "" if m.grade is None else f"  ({m.grade:.1f}/4)"
+        print(f"{m.label:<16}{v:>10}{g}  {m.state:<5} {m.note}")
+
+    print("─" * 78)
+    ov = "—" if rep.overall is None else f"{rep.overall:.1f} / 4.0"
+    print(f"总等级：{ov}    判定：{rep.verdict}")
+    if rep.missing:
+        # 同一原因往往同时影响好几个指标，按原因归组，别一行行重复
+        by_reason: dict[str, list[str]] = {}
+        for m in rep.metrics:
+            if m.value is None:
+                by_reason.setdefault(m.note or "缺输入", []).append(m.label)
+        print("算不出来的：")
+        for reason, labels in by_reason.items():
+            print(f"  · {reason}")
+            print(f"    → 影响 {len(labels)} 项：{'、'.join(labels)}")
+
+    if args.json:
+        print("\n--- JSON ---")
+        print(json.dumps(rep.to_dict(), ensure_ascii=False, indent=1))
+
+    return 0 if rep.verdict in ("ok", "warn") else 2
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="codeqc",
@@ -119,6 +193,19 @@ def main(argv: list[str] | None = None) -> int:
 
     p_types = sub.add_parser("types", help="列出可用节点类型与参数")
     p_types.set_defaults(func=cmd_types)
+
+    p_q = sub.add_parser("quality", help="对单张图出质量体检单（八维指标）")
+    p_q.add_argument("image", help="图片路径")
+    p_q.add_argument("--ocr", action="store_true",
+                     help="同时跑 OCR（能出置信度/字符框类指标）")
+    p_q.add_argument("--limit", type=int, default=640,
+                     help="OCR 检测输入长边，默认 640")
+    p_q.add_argument("--ref", default="",
+                     help="参考位置 x,y[,容差px]，用于算位置偏移")
+    p_q.add_argument("--no-auto-roi", action="store_true",
+                     help="不自动定位字符区域（只能配合 --ocr 使用）")
+    p_q.add_argument("--json", action="store_true", help="额外输出 JSON")
+    p_q.set_defaults(func=cmd_quality)
 
     a = ap.parse_args(argv)
     try:

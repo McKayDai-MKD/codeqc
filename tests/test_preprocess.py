@@ -7,7 +7,7 @@
 4. 预处理是否能改善真实样品（A 图）
 """
 from _helper import (ROOT, EXAMPLES, SAMPLE_BOX, SAMPLE_METAL,  # noqa: E402
-                     image_or_skip)
+                     image_or_skip, imread)
 import os
 import sys
 
@@ -66,7 +66,7 @@ print("[3] 自动推荐")
 print("=" * 66)
 for tag, path in [("A_纸箱喷码", SAMPLE_BOX),
                   ("C_金属刻印", SAMPLE_METAL)]:
-    im = cv2.imread(path)
+    im = imread(path)
     recs = auto_recommend(im)
     print(f"  {tag}:")
     for r in recs:

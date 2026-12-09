@@ -6,7 +6,7 @@
 3. 字段抽取的正则异常不会崩溃
 """
 from _helper import (ROOT, EXAMPLES, SAMPLE_BARCODE, SAMPLE_BOX,  # noqa: E402
-                     SAMPLE_METAL, image_or_skip)
+                     SAMPLE_METAL, image_or_skip, imread)
 import os
 import sys
 
@@ -92,7 +92,7 @@ for name, path, expr, expect in CASES:
     if not os.path.exists(path):
         print(f"  [跳过] {name} 不存在")
         continue
-    img = cv2.imread(path)
+    img = imread(path)
     H, W = img.shape[:2]
     t0 = time.perf_counter()
     out = oc.run({"image": img}, {"fields": expr})

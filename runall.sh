@@ -47,6 +47,20 @@ run_py tests/test_io_comm.py
 run_py tests/test_record.py
 run_py tests/test_camera.py
 
+# 质量量化：纯 CPU，不需要 OCR 模型
+# 走 pytest（这两个文件是标准 pytest 写法，不是脚本式）
+echo "▶ tests/test_quality.py + test_quality_regressions.py"
+if out=$(PYTHONPATH="$PWD/src" "$PY" -m pytest tests/test_quality.py \
+        tests/test_quality_regressions.py -q 2>&1); then
+  echo "$out" | tail -2
+  PASS=$((PASS + 1))
+else
+  echo "$out" | tail -25
+  FAIL=$((FAIL + 1))
+  FAILED+=("tests/test_quality*.py")
+fi
+echo
+
 # 依赖 OCR 模型的（慢）
 run_py tests/test_ocr.py
 run_py tests/test_ocv.py

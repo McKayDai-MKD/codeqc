@@ -1,0 +1,801 @@
+"""质量量化：把「合不合格」从一个字变成一组数。
+
+## 为什么要有这个模块
+
+原来的判定只输出 `ok: true/false` 加一句 `reason: "全部通过"`。
+这有两个问题：
+
+1. **客户问「差多少」的时候答不出来。** 「这批 NG 率 3%」是结果，不是原因。
+   客户真正要的是「这 3% 差在哪个维度、差多少、趋势在往哪走」。
+2. **无法做过程控制。** 只有 0/1 就没有统计过程控制（SPC）可言，
+   只能等 NG 发生了再剔除，不能提前预警「再打 200 件这批就要出问题」。
+
+所以这里提供一组**可解释、可回归、可跨批次比较**的量化指标。
+
+## 口径纪律（很重要，别自己骗自己）
+
+| 指标类型 | 能不能拿来当验收标准 |
+|---|---|
+| **绝对指标**（PCS 对比度、笔画连续性、分级 A–F） | 只有在**标定过的光学条件**下才有意义。没标定的相机拍出来的数只能自己跟自己比 |
+| **相对指标**（本批 vs 上批、本班 vs 上班） | **可以**。这是它的主要用途 |
+| **趋势指标**（滑动均值、斜率） | **可以**，而且比单帧值有用得多——喷码质量是渐变失效，不是突变 |
+
+每条指标在文档里都标了 `basis`：`standard`（有标准依据）/ `derived`（按标准思路推导）/
+`heuristic`（工程经验，无标准）。**heuristic 的不许写进验收报告。**
+
+## 参考标准
+
+- **ISO/IEC 30116:2016** —— OCR 字符质量测试。三维度：字符拟合度 / 背景噪声 / 对比度 PCS。
+  本项目取它的 PCS 概念与「最低等级决定总等级」的聚合规则。
+- **ISO/IEC 15415 / 15416** —— 二维 / 一维条码印制质量分级，A(4.0)–F(0.0)。
+  本项目取它的**分级思路**，不声称等同实现（真等级需要标定验码器）。
+- **MVTec AD 基准** —— 异常检测的 image-level / pixel-level AUROC 口径，
+  用于评估「这套系统本身检测得准不准」，属于**离线评测**指标，不在产线上算。
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field, asdict
+
+import numpy as np
+
+try:
+    import cv2
+except Exception:  # pragma: no cover
+    cv2 = None
+
+
+def imread_unicode(path) -> "np.ndarray | None":
+    """读图，支持中文路径。
+
+    ★ 环境坑（2026-12-09 实测）：`cv2.imread()` 在 Windows 上遇到中文路径
+      （比如工作区在 `D:\\C盘分流\\...`）会**静默返回 None**，
+      不报错、不抛异常，只在 stderr 吐一行 WARN。
+      于是测试里就变成 "找不到文件" 的假故障，排查方向完全跑偏。
+
+    正确做法是自己读字节再 imdecode，绕开 OpenCV 的路径处理。
+    项目里所有读图的地方都该走这个函数。
+    """
+    from pathlib import Path
+    if cv2 is None:
+        return None
+    p = Path(path)
+    if not p.exists():
+        return None
+    try:
+        buf = np.frombuffer(p.read_bytes(), np.uint8)
+        return cv2.imdecode(buf, cv2.IMREAD_COLOR)
+    except Exception:
+        return None
+
+
+# ═══════════════════════════════════════════════════════════════════
+# 一、指标定义
+# ═══════════════════════════════════════════════════════════════════
+
+BASIS_STANDARD = "standard"     # 有标准可直接引用
+BASIS_DERIVED = "derived"       # 按标准思路推导，实现是自研
+BASIS_HEURISTIC = "heuristic"   # 工程经验，无标准依据
+
+
+@dataclass
+class Metric:
+    """一条质量指标。"""
+
+    key: str                # 机器名，进 CSV / API
+    label: str              # 中文名，给现场看
+    value: float | None     # 实测值；None = 没有效输入，不是 0
+    unit: str = ""
+    basis: str = BASIS_DERIVED
+    grade: float | None = None      # 0.0–4.0（ISO 15415 口径的 A–F），None=不分级
+    warn: float | None = None       # 低于此值标黄
+    fail: float | None = None       # 低于此值标红
+    note: str = ""                  # 人话解释，为什么是这个数
+    lower_is_better: bool = False   # True 时「超过阈值」才告警（如位置偏移）
+
+    @property
+    def state(self) -> str:
+        """ok / warn / fail / na
+
+        ★ 方向很关键。绝大多数指标是「越高越好」（对比度、连续性、置信度），
+          但位置偏移是「越低越好」。2026-12-09 实测抓到：偏移 1771px
+          却被判 ok，就是因为只实现了「低于阈值告警」这一个方向。
+        """
+        if self.value is None:
+            return "na"
+        if self.lower_is_better:
+            if self.fail is not None and self.value > self.fail:
+                return "fail"
+            if self.warn is not None and self.value > self.warn:
+                return "warn"
+            return "ok"
+        if self.fail is not None and self.value < self.fail:
+            return "fail"
+        if self.warn is not None and self.value < self.warn:
+            return "warn"
+        return "ok"
+
+    def to_dict(self) -> dict:
+        d = asdict(self)
+        d["state"] = self.state
+        return d
+
+
+@dataclass
+class QualityReport:
+    """一件产品的完整体检单。"""
+
+    metrics: list[Metric] = field(default_factory=list)
+    overall: float | None = None    # 总等级 0.0–4.0，取所有分级指标的最低值
+    verdict: str = ""               # ok / warn / fail / na
+    missing: list[str] = field(default_factory=list)   # 因为缺输入算不出来的指标
+
+    def add(self, m: Metric) -> None:
+        if m.value is None:
+            self.missing.append(f"{m.label}（{m.note or '缺输入'}）")
+        self.metrics.append(m)
+
+    def finish(self) -> "QualityReport":
+        """汇总。
+
+        规则（参考 ISO 15415「取最低分级值」的聚合思路）：
+
+        1. **有任一分级指标 < 2.0 → fail**。这是硬规则，一个维度塌了就整件不过。
+        2. 否则取所有分级指标的最小值作为 overall。
+        3. 没有分级指标时，退化为「有没有 fail / warn」。
+
+        ★ verdict 只看 ok / warn / fail，**不看 na**。
+          缺指标不代表不合格，缺指标记在 missing 里由调用方决定怎么处理。
+          2026-12-09 实测：条码没检出（na）就把整件判 fail，那是错的。
+        """
+        graded = [m for m in self.metrics if m.grade is not None and m.value is not None]
+        self.overall = min((m.grade for m in graded), default=None)
+
+        if self.overall is not None:
+            if self.overall < 2.0:
+                self.verdict = "fail"
+            elif self.overall < 3.0:
+                self.verdict = "warn"
+            else:
+                self.verdict = "ok"
+            # 硬规则：任一分级指标已 fail，即使最小值算法给出别的结论也判 fail
+            if any(m.state == "fail" for m in self.metrics):
+                self.verdict = "fail"
+            return self
+
+        states = {m.state for m in self.metrics} - {"na"}
+        if not states:
+            self.verdict = "na"
+        elif "fail" in states:
+            self.verdict = "fail"
+        elif "warn" in states:
+            self.verdict = "warn"
+        else:
+            self.verdict = "ok"
+        return self
+
+    def to_dict(self) -> dict:
+        return {
+            "metrics": [m.to_dict() for m in self.metrics],
+            "overall": self.overall,
+            "verdict": self.verdict,
+            "missing": self.missing,
+        }
+
+
+# ═══════════════════════════════════════════════════════════════════
+# 二、分级映射
+# ═══════════════════════════════════════════════════════════════════
+
+def grade_from_ratio(x: float | None, edges: tuple[float, ...] = (0.2, 0.4, 0.6, 0.8)) -> float | None:
+    """把 0–1 的比率映射成 0.0–4.0 的等级（ISO 15415 的 A–F 口径）。
+
+    edges 是四个分界点：x<e0 → 0.0(D/F 区)，e0≤x<e1 → 1.0，以此类推。
+    """
+    if x is None or (isinstance(x, float) and math.isnan(x)):
+        return None
+    x = min(max(float(x), 0.0), 1.0)
+    for i, e in enumerate(edges):
+        if x < e:
+            return float(i)
+    return 4.0
+
+
+# ═══════════════════════════════════════════════════════════════════
+# 三、需要 ROI 的指标：对比度 / 清晰度 / 连续性
+# ═══════════════════════════════════════════════════════════════════
+
+def _to_gray(img: np.ndarray) -> np.ndarray:
+    if img is None or not isinstance(img, np.ndarray):
+        return None
+    if img.ndim == 3:
+        return cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if cv2 else img[..., 0]
+    return img
+
+
+def _crop(img: np.ndarray, roi) -> np.ndarray:
+    """roi 支持 (x, y, w, h) 或四点框 [(x1,y1),...]。"""
+    if roi is None:
+        return img
+    if isinstance(roi, (list, tuple)) and len(roi) == 4 and all(isinstance(v, (int, float)) for v in roi):
+        x, y, w, h = (int(v) for v in roi)
+        return img[max(0, y):y + h, max(0, x):x + w]
+    if isinstance(roi, (list, tuple)) and len(roi) >= 4 and isinstance(roi[0], (list, tuple)):
+        pts = np.array(roi, dtype=np.int32).reshape(-1, 1, 2)
+        x, y, w, h = cv2.boundingRect(pts)
+        return img[max(0, y):y + h, max(0, x):x + w]
+    return img
+
+
+def auto_text_region(gray: np.ndarray, pad_ratio: float = 0.12) -> tuple[tuple[int, int, int, int] | None, float]:
+    """自动找「字在哪」，返回 (roi, ink_ratio)。
+
+    ## 为什么必须有这个
+
+    实测教训（2026-12-09）：直接对整张 1209×1612 的原图算 PCS / 笔画连续性，
+    三张样品 —— 包括已知看不清的金属刻印 —— 全部拿 A 级满分。
+    原因是**整张图 90% 是背景**：分位数统计被背景支配，字怎么样根本不影响结果。
+
+    指标必须只对「字符所在的小区域」计算，否则它测的是背景。
+
+    ## 怎么找
+
+    这一步是**启发式**的，不是通用分割：
+      1. 归一化光照（大核背景估计后相减）—— 抵消反光与不均匀照明
+      2. Otsu 二值化，取前景
+      3. 形态学闭运算把断笔连起来（否则一个字符会碎成很多块）
+      4. 连通域筛选：按面积与长宽比，留下像字符的块
+      5. 取这些块的外接框
+
+    找不到像字符的东西时返回 `(None, 0.0)` —— **不猜一个框出来**。
+    调用方拿到 None 必须拒绝出体检单，而不是对整图硬算。
+
+    `ink_ratio` 是字符前景占全图面积比。它本身也是信息：
+    喷码字通常占 1%–15%；明显偏离说明 ROI 框法或打光有问题。
+    """
+    if gray is None or not isinstance(gray, np.ndarray) or gray.size == 0 or cv2 is None:
+        return None, 0.0
+    g = _to_gray(gray)
+    h, w = g.shape[:2]
+    if min(h, w) < 32:
+        return None, 0.0
+
+    # 1. 光照归一化：用大核模糊估计背景，相减后增强局部对比
+    k = max(15, (min(h, w) // 12) | 1)
+    k = min(k, 151)
+    bg = cv2.morphologyEx(g, cv2.MORPH_CLOSE,
+                          cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    norm = cv2.subtract(bg, g)          # 暗字变亮字
+    norm = cv2.normalize(norm, None, 0, 255, cv2.NORM_MINMAX)
+
+    # 2. Otsu
+    _, bw = cv2.threshold(norm, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+
+    # 3. 闭运算连断笔
+    ck = max(3, (min(h, w) // 120) | 1)
+    bw = cv2.morphologyEx(bw, cv2.MORPH_CLOSE,
+                          cv2.getStructuringElement(cv2.MORPH_RECT, (ck, ck)))
+
+    # 4. 连通域筛选
+    n, _, stats, _ = cv2.connectedComponentsWithStats(bw, connectivity=8)
+    if n <= 1:
+        return None, 0.0
+    areas = stats[1:, cv2.CC_STAT_AREA].astype(float)
+    ws = stats[1:, cv2.CC_STAT_WIDTH].astype(float)
+    hs = stats[1:, cv2.CC_STAT_HEIGHT].astype(float)
+    img_area = float(h * w)
+
+    amask = (areas > max(20.0, img_area * 5e-5)) & (areas < img_area * 0.05)
+    ar = np.divide(ws, hs, out=np.zeros_like(ws), where=hs > 0)
+    amask &= (ar > 0.08) & (ar < 25.0)
+
+    # 4b. 同一行聚类 —— 关键一步
+    # ★ 实测教训（2026-12-09）：金属件上有大量圆孔、凹槽、划痕，
+    #   单靠面积/长宽比筛不掉，它们会被当成"字符"，ROI 直接扩到整张图，
+    #   于是指标又回到"测背景"。真实喷码是**同一水平线上、高度相近的一排块**，
+    #   所以必须按 y 中心分行聚类，只接受"块数≥4 且高度一致"的那一行。
+    if not amask.any():
+        return None, 0.0
+    sel = stats[1:][amask]
+    if len(sel) == 0:
+        return None, 0.0
+
+    cy = sel[:, cv2.CC_STAT_TOP] + sel[:, cv2.CC_STAT_HEIGHT] / 2.0
+    hh = sel[:, cv2.CC_STAT_HEIGHT].astype(float)
+    med_h = float(np.median(hh))
+    tol = max(4.0, med_h * 0.45)
+
+    best = None       # (块数, 行内索引)
+    used = np.zeros(len(sel), dtype=bool)
+    for i in np.argsort(cy):
+        if used[i]:
+            continue
+        band = (np.abs(cy - cy[i]) <= tol)
+        band &= (hh >= med_h * 0.45) & (hh <= med_h * 2.2)
+        idx = np.where(band & ~used)[0]
+        if len(idx) == 0:
+            continue
+        used[idx] = True
+        if best is None or len(idx) > best[0]:
+            best = (len(idx), idx)
+
+    # 一行至少 4 个块才当"一行字"。凑不够就当没找到。
+    if best is None or best[0] < 4:
+        return None, 0.0
+    sel = sel[best[1]]
+    if len(sel) == 0:
+        return None, 0.0
+
+    x0 = int(sel[:, cv2.CC_STAT_LEFT].min())
+    y0 = int(sel[:, cv2.CC_STAT_TOP].min())
+    x1 = int((sel[:, cv2.CC_STAT_LEFT] + sel[:, cv2.CC_STAT_WIDTH]).max())
+    y1 = int((sel[:, cv2.CC_STAT_TOP] + sel[:, cv2.CC_STAT_HEIGHT]).max())
+
+    # 5. 外扩一圈，保留一点边缘上下文
+    pw = max(2, int((x1 - x0) * pad_ratio))
+    ph = max(2, int((y1 - y0) * pad_ratio))
+    x0, y0 = max(0, x0 - pw), max(0, y0 - ph)
+    x1, y1 = min(w, x1 + pw), min(h, y1 + ph)
+    rw, rh = x1 - x0, y1 - y0
+    if rw < 16 or rh < 8:
+        return None, 0.0
+
+    ink_ratio = float(sel[:, cv2.CC_STAT_AREA].sum()) / img_area
+
+    # 6. 可信度闸门 —— 不合格就当没找到
+    # ★ 实测教训（2026-12-09）：C 金属件图上，字符被反光切断成 12px 高的小块，
+    #   而大圆孔、凹槽却顺利通过了面积/长宽比筛选。最终框出来 98% 画面。
+    #   结论：**基于连通域的"找字"在金属反光/结构件上不可靠**。
+    #   与其给一个错的框，不如老实说找不到 —— 让调用方用 OCR 的字符框，
+    #   或者干脆不上这项指标。给错数的危害远大于不给数。
+    box_frac = (rw * rh) / img_area
+    if box_frac > 0.55:
+        return None, ink_ratio           # 框到超过半个画面 = 没锁住字
+    if rh < 10 or rw < 20:
+        return None, ink_ratio           # 太扁太窄
+    if (rw / rh) > 40 or (rh / rw) > 4:
+        return None, ink_ratio           # 长宽比不像一行字
+
+    # ★ 最后一道闸：**字必须在框里占够面积**。
+    #   2026-12-09 实测：一张 600×800 几乎全白、只有一个 20×20 黑块的图，
+    #   被自动定位到那个块，PCS 算出 0.958 满分。
+    #   但"一个字"根本不是"一行喷码"，这种图不该有质量报告。
+    #   喷码一行字的墨迹通常占其外接框的 8%–45%。低于 3% 说明框里几乎没东西。
+    box_area = float(rw * rh)
+    ink_in_box = float(sel[:, cv2.CC_STAT_AREA].sum()) / box_area if box_area > 0 else 0.0
+    if ink_in_box < 0.03:
+        return None, ink_ratio
+    if len(sel) < 4:
+        return None, ink_ratio           # 少于 4 个块不成一行字
+
+    return (x0, y0, rw, rh), ink_ratio
+
+
+def contrast_pcs(gray: np.ndarray, roi=None) -> Metric:
+    """印刷对比度信号 PCS（Print Contrast Signal）。
+
+    PCS = (R_light − R_dark) / R_light，反射率用灰度近似（未标定时是近似值）。
+
+    这是 ISO/IEC 30116 与条码标准里都在用的核心量。
+    ★ 未标定相机时它是**相对值**：能比同一台设备、同一光照下的两批货，
+      不能对外说「PCS = 0.62，达到标准」。
+
+    做法：ROI 内取 5% 与 95% 分位数当暗部与亮部。
+    用分位数而不是 min/max，避免一个反光点毁掉整张图。
+    """
+    g = _to_gray(gray)
+    if g is None or g.size == 0:
+        return Metric("contrast_pcs", "印刷对比度 PCS", None, basis=BASIS_STANDARD,
+                      note="缺图像")
+    r = _crop(g, roi)
+    if r.size < 16:
+        return Metric("contrast_pcs", "印刷对比度 PCS", None, basis=BASIS_STANDARD,
+                      note="ROI 太小")
+    dark = float(np.percentile(r, 5)) / 255.0
+    light = float(np.percentile(r, 95)) / 255.0
+    if light <= 1e-6:
+        pcs = 0.0
+    else:
+        pcs = max(0.0, min(1.0, (light - dark) / light))
+    return Metric("contrast_pcs", "印刷对比度 PCS", round(pcs, 4), basis=BASIS_STANDARD,
+                  grade=grade_from_ratio(pcs, (0.15, 0.30, 0.45, 0.60)),
+                  warn=0.45, fail=0.25,
+                  note=f"暗部 {dark:.2f} / 亮部 {light:.2f}（分位数 5–95）")
+
+
+def edge_sharpness(gray: np.ndarray, roi=None) -> Metric:
+    """边缘锐度：Laplacian 方差归一化。
+
+    ★ 这是**相对指标**。不同相机、不同增益、不同材质的分母完全不同，
+      绝对值不能跨设备比。用途是同一台设备上「这批比上批糊了没有」。
+
+    判模糊的绝对阈值必须靠实拍样本标定（多档模糊度 × 多材质）。
+    没标定之前不要给它设 warn/fail。
+    """
+    g = _to_gray(gray)
+    if g is None or g.size == 0 or cv2 is None:
+        return Metric("edge_sharpness", "边缘锐度", None, basis=BASIS_HEURISTIC,
+                      note="缺图像或 OpenCV")
+    r = _crop(g, roi)
+    if r.size < 256:
+        return Metric("edge_sharpness", "边缘锐度", None, basis=BASIS_HEURISTIC,
+                      note="ROI 太小")
+    # 归一化到 0–1：分母是 8 位图的 Laplacian 方差经验上限
+    var = float(cv2.Laplacian(r, cv2.CV_64F).var())
+    norm = min(1.0, math.log1p(var) / math.log1p(2000.0))
+    return Metric("edge_sharpness", "边缘锐度", round(norm, 4), basis=BASIS_HEURISTIC,
+                  note=f"Laplacian 方差 {var:.1f}（相对值，只能同设备自比）")
+
+
+def stroke_continuity(gray: np.ndarray, roi=None, dark_is_ink: bool = True) -> Metric:
+    """笔画连续性：字符主体区域的连通域破碎程度。
+
+    断笔（笔画断开）和虚印（笔画残缺）是这个指标要抓的。
+    做法：Otsu 二值化 → 取字符色 → 统计小连通域占比。
+    笔画完整时，字符是少数几个大连通域；断笔时碎成很多小块。
+
+    ★ 依赖二值化，反光严重的材质上会误报。这类工况必须配合局部阈值或
+      光照校正预处理，否则这个数不可信 —— 会在 note 里标出来。
+    """
+    g = _to_gray(gray)
+    if g is None or g.size == 0 or cv2 is None:
+        return Metric("stroke_continuity", "笔画连续性", None, basis=BASIS_DERIVED,
+                      note="缺图像或 OpenCV")
+    r = _crop(g, roi)
+    if r.size < 256:
+        return Metric("stroke_continuity", "笔画连续性", None, basis=BASIS_DERIVED,
+                      note="ROI 太小")
+
+    _, bw = cv2.threshold(r, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    fg = bw if dark_is_ink else cv2.bitwise_not(bw)
+    # 反色判断：字符色应占少数
+    if np.count_nonzero(fg) > 0.5 * fg.size:
+        fg = cv2.bitwise_not(fg)
+
+    n, _, stats, _ = cv2.connectedComponentsWithStats(fg, connectivity=8)
+    if n <= 1:
+        return Metric("stroke_continuity", "笔画连续性", 0.0, basis=BASIS_DERIVED,
+                      grade=0.0, note="没有检出字符前景")
+    areas = stats[1:, cv2.CC_STAT_AREA]
+    total = float(areas.sum())
+    if total <= 0:
+        return Metric("stroke_continuity", "笔画连续性", 0.0, basis=BASIS_DERIVED, grade=0.0,
+                      note="前景面积为 0")
+    # 小于中位面积 10% 的连通域算「碎片」
+    med = float(np.median(areas))
+    frag = float(areas[areas < max(2.0, med * 0.1)].sum())
+    cont = max(0.0, 1.0 - frag / total)
+
+    warn, fail, note = 0.85, 0.70, f"{n - 1} 个连通域，碎片面积占 {frag / total:.1%}"
+    # 光照不均时 Otsu 会切碎，明确标注
+    p5, p95 = np.percentile(r, [5, 95])
+    if (p95 - p5) < 60:
+        note += "；⚠ 对比度偏低，该值可能不可信"
+
+    return Metric("stroke_continuity", "笔画连续性", round(cont, 4), basis=BASIS_DERIVED,
+                  grade=grade_from_ratio(cont, (0.55, 0.70, 0.82, 0.92)),
+                  warn=warn, fail=fail, note=note)
+
+
+def ink_density(gray: np.ndarray, roi=None) -> Metric:
+    """载墨量（相对）：字符区域平均灰度与背景的偏离程度。
+
+    喷码的墨量不足会让字发灰、边缘毛糙；墨量过多会糊。这个指标抓的是
+    **同型号喷码机、同一批次之间的渐变**（喷头堵塞早期就是这个数在掉）。
+
+    ★ 相对指标。绝对值受材质与光照支配，不设绝对阈值。
+    """
+    g = _to_gray(gray)
+    if g is None or g.size == 0:
+        return Metric("ink_density", "载墨量", None, basis=BASIS_HEURISTIC, note="缺图像")
+    r = _crop(g, roi)
+    if r.size < 16:
+        return Metric("ink_density", "载墨量", None, basis=BASIS_HEURISTIC, note="ROI 太小")
+    bg = float(np.percentile(r, 95))
+    # 墨区取最暗的 2%，不是 10%。
+    # ★ 实测教训（2026-12-09）：字符只占 ROI 很小面积时（喷码字细、ROI 框得松），
+    #   10% 分位会落在背景上 → 载墨量恒为 0，指标形同虚设。
+    #   喷码字符一般只占 5%–15% 面积，所以分位必须取到 2% 才不会采到背景。
+    ink = float(np.percentile(r, 2))
+    if bg <= 1e-6:
+        return Metric("ink_density", "载墨量", None, basis=BASIS_HEURISTIC, note="背景全黑")
+    d = max(0.0, min(1.0, (bg - ink) / bg))
+    return Metric("ink_density", "载墨量", round(d, 4), basis=BASIS_HEURISTIC,
+                  note=f"背景 {bg:.0f} / 墨区 {ink:.0f}（相对值，取 95% 与 2% 分位）")
+
+
+# ═══════════════════════════════════════════════════════════════════
+# 四、不需要 ROI 的指标：置信度 / 尺寸 / 位置
+# ═══════════════════════════════════════════════════════════════════
+
+def ocr_confidence(lines: list[dict]) -> Metric:
+    """OCR 置信度：取最低行置信度，不是平均值。
+
+    ★ 为什么取最低：一段字里只要有一个字段识别得不可靠，整件就不能算过。
+      平均值会把一个 0.3 的字段藏在九个 0.99 里面 —— 这正是最危险的漏检。
+    """
+    confs = [float(l.get("conf", 0)) for l in (lines or []) if l.get("conf") is not None]
+    if not confs:
+        return Metric("ocr_confidence", "OCR 最低置信度", None, basis=BASIS_DERIVED,
+                      note="没有识别结果")
+    lo = min(confs)
+    return Metric("ocr_confidence", "OCR 最低置信度", round(lo, 4), basis=BASIS_DERIVED,
+                  grade=grade_from_ratio(lo, (0.5, 0.7, 0.85, 0.95)),
+                  warn=0.85, fail=0.70,
+                  note=f"最低 {lo:.3f} / 均 {float(np.mean(confs)):.3f} / {len(confs)} 行")
+
+
+def char_height_cv(lines: list[dict]) -> Metric:
+    """字符高度一致性：**同一行内**各字符框高度的变异系数（CV）。
+
+    喷头倾斜、喷码距离变化，会让字符忽大忽小。CV 直接反映这个。
+
+    ★ 必须按行分组算（2026-12-09 实测修正）：
+      一个喷码件上往往有好几行字（日期一行、批号一行、净含量一行），
+      行与行之间字号本来就不一样。把 155 个框混在一起算 CV，
+      得到的 1.047 反映的是「有多行字」，不是「行内不齐」—— 完全错。
+
+      分组方法：按框的 y 中心聚类，间隔超过中位高度 0.6 倍算换行。
+
+    ★ 无标准依据，是工程表征量。别写成「符合 XXX 标准」。
+    """
+    boxes = [l.get("box") for l in (lines or []) if l.get("box")]
+    parsed: list[tuple[float, float, float]] = []   # (y中心, 高度, 宽度)
+    for b in boxes:
+        try:
+            arr = np.array(b, dtype=float).reshape(-1, 2)
+            y0, y1 = float(arr[:, 1].min()), float(arr[:, 1].max())
+            x0, x1 = float(arr[:, 0].min()), float(arr[:, 0].max())
+            parsed.append(((y0 + y1) / 2.0, y1 - y0, x1 - x0))
+        except Exception:
+            continue
+    if len(parsed) < 2:
+        return Metric("char_height_cv", "字符高度一致性", None, basis=BASIS_HEURISTIC,
+                      note="需要至少 2 个字符框")
+
+    parsed.sort(key=lambda t: t[0])
+    heights = [p[1] for p in parsed]
+    med_h = float(np.median(heights))
+    if med_h <= 1e-6:
+        return Metric("char_height_cv", "字符高度一致性", None, basis=BASIS_HEURISTIC,
+                      note="字符高度为零")
+
+    # 按行分组
+    rows: list[list[float]] = []
+    cur: list[float] = [parsed[0][1]]
+    cur_y = parsed[0][0]
+    gap = max(2.0, med_h * 0.6)
+    for cy, h_, _w in parsed[1:]:
+        if abs(cy - cur_y) > gap:
+            rows.append(cur)
+            cur = [h_]
+            cur_y = cy
+        else:
+            cur.append(h_)
+            cur_y = (cur_y * (len(cur) - 1) + cy) / len(cur)
+    rows.append(cur)
+
+    # 只对「像一行字」的组算（≥3 个框），再按行内 CV 取最差的一行
+    cvs: list[float] = []
+    for r in rows:
+        if len(r) < 3:
+            continue
+        m = float(np.mean(r))
+        if m <= 1e-6:
+            continue
+        cvs.append(float(np.std(r) / m))
+    if not cvs:
+        return Metric("char_height_cv", "字符高度一致性", None, basis=BASIS_HEURISTIC,
+                      note=f"{len(parsed)} 个框但没有一行凑够 3 个，无法判断行内一致性")
+
+    worst = max(cvs)
+    # 取最差那一行：只要有一行字歪了，这件就不齐
+    score = max(0.0, min(1.0, 1.0 - worst))
+    return Metric("char_height_cv", "字符高度一致性", round(score, 4), basis=BASIS_HEURISTIC,
+                  grade=grade_from_ratio(score, (0.5, 0.7, 0.85, 0.95)),
+                  warn=0.90, fail=0.75,
+                  note=f"最差一行 CV = {worst:.3f}（{len(rows)} 行中 {len(cvs)} 行有效，越高越一致）")
+
+
+def position_offset(lines: list[dict], ref_box: dict | None = None) -> Metric:
+    """位置偏移：整段文字的包围盒相对参考位置的偏移（像素）。
+
+    喷码位置漂移是最常见的「打歪了」。需要参考位置：
+    - 有 `ref_box`（配准时学到的标准位置）→ 算绝对偏移
+    - 没有 → 返回 None，并在 missing 里写明「需要先标定参考位置」
+
+    ★ 不做假的默认值。没有参考位置就是没有，不返回 0。
+    """
+    if not lines:
+        return Metric("position_offset", "位置偏移", None, basis=BASIS_DERIVED,
+                      note="需要先用良品标定参考位置（未标定）")
+    pts = []
+    for l in lines:
+        b = l.get("box")
+        if not b:
+            continue
+        try:
+            pts.append(np.array(b, dtype=float).reshape(-1, 2))
+        except Exception:
+            continue
+    if not pts:
+        return Metric("position_offset", "位置偏移", None, basis=BASIS_DERIVED,
+                      note="需要先用良品标定参考位置（无字符框）")
+    allp = np.vstack(pts)
+    x0, y0 = float(allp[:, 0].min()), float(allp[:, 1].min())
+    x1, y1 = float(allp[:, 0].max()), float(allp[:, 1].max())
+    cur = {"x": (x0 + x1) / 2, "y": (y0 + y1) / 2}
+
+    if not ref_box:
+        return Metric("position_offset", "位置偏移", None, basis=BASIS_DERIVED,
+                      note="需要先用良品标定参考位置（未标定）")
+
+    dx = cur["x"] - float(ref_box.get("x", cur["x"]))
+    dy = cur["y"] - float(ref_box.get("y", cur["y"]))
+    dist = math.hypot(dx, dy)
+    tol = float(ref_box.get("tol_px", 12) or 12)
+
+    # ★ 这个指标的值「越小越好」，所以用 lower_is_better，阈值直接给容差。
+    score = max(0.0, min(1.0, 1.0 - dist / (tol * 3)))
+    return Metric("position_offset", "位置偏移", round(dist, 2), "px", BASIS_DERIVED,
+                  grade=grade_from_ratio(score, (0.33, 0.55, 0.75, 0.9)),
+                  warn=tol, fail=tol * 2, lower_is_better=True,
+                  note=f"dx={dx:+.1f} dy={dy:+.1f}，容差 {tol:.0f}px")
+
+
+def barcode_grade(grade: float | None, detail: str = "") -> Metric:
+    """条码可读性。**不声称是 ISO/IEC 15416 等级。**
+
+    `code_reader` 里已经有 `_readability()`，它是工程近似值（0–1）。
+    真正的 A–F 等级需要标定验码器：固定光源四向打光、反射率基准、
+    逐扫描线算边缘判定/符号对比度/调制比/缺陷度/可解码性。
+
+    这里把它单独拉出来当质量维度，并明确标注 basis=derived。
+    """
+    if grade is None:
+        return Metric("barcode_grade", "条码可读性", None, basis=BASIS_DERIVED,
+                      note="未检出条码或未启用条码模块")
+    return Metric("barcode_grade", "条码可读性", round(float(grade), 3), basis=BASIS_DERIVED,
+                  grade=grade_from_ratio(float(grade), (0.3, 0.5, 0.7, 0.85)),
+                  warn=0.70, fail=0.45,
+                  note=detail or "工程近似值，非 ISO 15416 等级")
+
+
+# ═══════════════════════════════════════════════════════════════════
+# 五、组装
+# ═══════════════════════════════════════════════════════════════════
+
+def evaluate(gray: np.ndarray | None = None,
+             roi=None,
+             lines: list[dict] | None = None,
+             ref_box: dict | None = None,
+             barcode: dict | None = None,
+             enable: list[str] | None = None,
+             auto_roi: bool = True) -> QualityReport:
+    """算一份体检单。
+
+    enable 为 None 表示能算的都算。给了列表就只算列表里的 key。
+
+    ## auto_roi（默认开，别关）
+
+    没给 roi 时自动找字符区域。**找不到就不算图像类指标**，
+    并在 missing 里写明原因。
+
+    ★ 2026-12-09 实测教训：关掉 auto_roi 对整张 1209×1612 原图硬算，
+      三张样品（含已知看不清的金属刻印）全部 A 级满分。
+      因为图里 90% 是背景，分位数统计被背景支配 —— 测的根本不是字。
+      这种"全绿"的报告比报错危险得多。
+
+    有几条指标不像素计算（置信度/字符框/条码），它们只依赖 OCR 结果，
+    不受 ROI 影响，照常算。
+    """
+    want = set(enable) if enable else None
+    rep = QualityReport()
+
+    def on(k: str) -> bool:
+        return want is None or k in want
+
+    pixel_keys = ["contrast_pcs", "edge_sharpness", "stroke_continuity", "ink_density"]
+    need_pixels = any(on(k) for k in pixel_keys)
+
+    eff_roi = roi
+    roi_reason = ""
+    roi_source = ""
+
+    # ★ ROI 优先级：调用方指定 > OCR 字符框 > 自动定位
+    # OCR 的框是检测网络给的，比任何图像启发式都可靠。
+    # 有 OCR 结果却还去猜框，属于自找误判。
+    if need_pixels and gray is not None:
+        if eff_roi is not None:
+            roi_source = "指定"
+        else:
+            boxes = [l.get("box") for l in (lines or []) if l.get("box")]
+            pts = []
+            for b in boxes:
+                try:
+                    pts.append(np.array(b, dtype=float).reshape(-1, 2))
+                except Exception:
+                    continue
+            if pts:
+                allp = np.vstack(pts)
+                x0, y0 = float(allp[:, 0].min()), float(allp[:, 1].min())
+                x1, y1 = float(allp[:, 0].max()), float(allp[:, 1].max())
+                pad = max(2.0, (x1 - x0) * 0.06)
+                h_img, w_img = gray.shape[:2]
+                eff_roi = (max(0, int(x0 - pad)), max(0, int(y0 - pad)),
+                           int(min(w_img, x1 + pad) - max(0, x0 - pad)),
+                           int(min(h_img, y1 + pad) - max(0, y0 - pad)))
+                roi_source = "OCR 字符框"
+        if eff_roi is None and auto_roi:
+            eff_roi, ink_ratio = auto_text_region(gray)
+            if eff_roi is None:
+                roi_reason = ("定位不到可信的字符区域"
+                              "（图上找不到「同一行、高度一致的一排块」；金属结构件/强反光常见）")
+            else:
+                roi_source = "自动定位"
+                if ink_ratio < 1e-4:
+                    roi_reason = f"自动定位到的区域字符占比极低（{ink_ratio:.4%}），结果可能不可信"
+
+    def pixel_metric(fn, key, label):
+        """没定位到字符区域时，返回一条 value=None 的指标并写明原因。"""
+        if roi_reason and eff_roi is None:
+            return Metric(key, label, None, basis=BASIS_DERIVED, note=roi_reason)
+        m = fn(gray, eff_roi)
+        if roi_reason:
+            m.note = (m.note + "；⚠ " + roi_reason).strip("；")
+        return m
+
+    if on("contrast_pcs"):
+        rep.add(pixel_metric(contrast_pcs, "contrast_pcs", "印刷对比度 PCS"))
+    if on("edge_sharpness"):
+        rep.add(pixel_metric(edge_sharpness, "edge_sharpness", "边缘锐度"))
+    if on("stroke_continuity"):
+        rep.add(pixel_metric(stroke_continuity, "stroke_continuity", "笔画连续性"))
+    if on("ink_density"):
+        rep.add(pixel_metric(ink_density, "ink_density", "载墨量"))
+    if on("ocr_confidence"):
+        rep.add(ocr_confidence(lines or []))
+    if on("char_height_cv"):
+        rep.add(char_height_cv(lines or []))
+    if on("position_offset"):
+        rep.add(position_offset(lines or [], ref_box))
+    if on("barcode_grade"):
+        rep.add(barcode_grade((barcode or {}).get("grade"),
+                              (barcode or {}).get("detail", "")))
+
+    return rep.finish()
+
+
+# ═══════════════════════════════════════════════════════════════════
+# 六、趋势：单帧不够，要看走势
+# ═══════════════════════════════════════════════════════════════════
+
+def trend(series: list[float], window: int = 20) -> dict:
+    """滑动均值 + 斜率。
+
+    喷码质量是**渐变失效**：喷头慢慢堵、墨慢慢少。单帧看不出来，
+    但 20 件的滑动均值会先掉下来。这才是能提前预警的信号。
+
+    斜率为负 → 在退化，比当前值本身更值得报警。
+    """
+    vals = [v for v in (series or []) if v is not None]
+    if len(vals) < 3:
+        return {"n": len(vals), "mean": None, "slope": None, "verdict": "na"}
+    w = min(window, len(vals))
+    recent = vals[-w:]
+    mean = float(np.mean(recent))
+    x = np.arange(len(vals), dtype=float)
+    # 最小二乘斜率（对全序列）
+    try:
+        slope = float(np.polyfit(x, np.array(vals, dtype=float), 1)[0])
+    except Exception:
+        slope = None
+    v = "ok"
+    if mean is not None and slope is not None and slope < -0.002:
+        v = "warn"
+    if mean is not None and slope is not None and slope < -0.006:
+        v = "fail"
+    return {"n": len(vals), "mean": round(mean, 4),
+            "slope": None if slope is None else round(slope, 5),
+            "window": w, "verdict": v}

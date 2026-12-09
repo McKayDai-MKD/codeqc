@@ -36,6 +36,26 @@ SAMPLE_BOX = EXAMPLES / "sample-box.jpg"       # 纸箱喷码，日期+批号+�
 SAMPLE_BARCODE = EXAMPLES / "sample-barcode.jpg"  # EAN-13 条码 6976309552813
 
 
+def imread(path):
+    """读图，支持中文路径。
+
+    ★ 全项目统一走这里，不要直接用 cv2.imread：
+      Windows 上中文路径（如 `D:\\C盘分流\\...`）会让 imread 静默返回 None，
+      表现为"样图读取失败/文件损坏"，排查方向直接跑偏。
+    """
+    import cv2
+    import numpy as np
+    from pathlib import Path
+    p = Path(path)
+    if not p.exists():
+        return None
+    try:
+        return cv2.imdecode(np.frombuffer(p.read_bytes(), np.uint8),
+                            cv2.IMREAD_COLOR)
+    except Exception:
+        return None
+
+
 def image_or_skip(path, label=""):
     """取样图。不存在就跳过整个测试，而不是报错。
 
@@ -46,8 +66,7 @@ def image_or_skip(path, label=""):
     if not p.exists():
         print(f"  ⏭  缺少样图 {p.name}{(' ('+label+')') if label else ''}，跳过相关用例")
         return None
-    import cv2
-    img = cv2.imread(str(p))
+    img = imread(p)
     if img is None:
         print(f"  ⏭  样图 {p.name} 读取失败（文件损坏？），跳过")
         return None

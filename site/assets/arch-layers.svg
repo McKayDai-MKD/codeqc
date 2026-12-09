@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 780" width="900" height="780" role="img" aria-label="codeqc 七层架构图：配置、编排、能力、推理、平台、表现、守护，标注已实现与未实现">
+  <defs>
+    <marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#5a6878"/>
+    </marker>
+    <style>
+      .lb { font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+      .mono { font-family: "JetBrains Mono", Consolas, monospace; }
+      .lyr { fill: #111721; stroke: #2b3747; stroke-width: 1.2; rx: 5; }
+      .tl { fill: #e8eef6; font-size: 14px; font-weight: 600; }
+      .sd { fill: #8b9aac; font-size: 11.5px; }
+      .ln { fill: #8b9aac; font-size: 11px; }
+      .ok { fill: #3ddc97; font-size: 11px; }
+      .no { fill: #ff8c42; font-size: 11px; }
+      .ky { fill: #5a6878; font-size: 10px; letter-spacing: 1.2px; }
+    </style>
+  </defs>
+
+  <rect width="900" height="780" fill="#0b0f14"/>
+
+  <!-- ① 配置层 -->
+  <rect class="lyr" x="24" y="18" width="852" height="62"/>
+  <text class="lb ky" x="44" y="40">① CONFIG · 配置</text>
+  <text class="lb tl" x="44" y="60">YAML 流程 + 参数 schema（带中文说明）</text>
+  <text class="lb ok" x="44" y="76">✅ 已实现</text>
+  <text class="lb sd" x="150" y="76">节点按 from 自动拓扑排序，改流程不改代码</text>
+
+  <!-- ② 编排层 -->
+  <rect class="lyr" x="24" y="96" width="852" height="62"/>
+  <text class="lb ky" x="44" y="118">② ORCHESTRATION · 编排</text>
+  <text class="lb tl" x="44" y="138">Executor — 拓扑排序 / 端口取值 / 错误传播 / 逐段计时</text>
+  <text class="lb ok" x="44" y="154">✅ 已实现</text>
+  <text class="lb sd" x="150" y="154">每个节点独立报耗时，慢在哪一眼看出</text>
+
+  <!-- ③ 能力层 -->
+  <rect class="lyr" x="24" y="174" width="852" height="228"/>
+  <text class="lb ky" x="44" y="196">③ CAPABILITY · 能力单元（9 个，独立可用、独立测试）</text>
+
+  <!-- 左列 -->
+  <text class="mono ln" x="44" y="220">camera</text>
+  <text class="lb ok" x="150" y="220">✅ simulator / opencv</text>
+  <text class="lb no" x="360" y="220">⚠ gige 未实现</text>
+  <text class="lb sd" x="510" y="220">调用明确报错，不静默失败</text>
+
+  <text class="mono ln" x="44" y="243">preprocess</text>
+  <text class="lb ok" x="150" y="243">✅</text>
+  <text class="lb sd" x="180" y="243">15 种操作：光照校正 / CLAHE / 二值化 / 形态学 / 去噪</text>
+
+  <text class="mono ln" x="44" y="266">locate · crop</text>
+  <text class="lb ok" x="150" y="266">✅</text>
+  <text class="lb sd" x="180" y="266">ROI 定位与裁切</text>
+
+  <text class="mono ln" x="44" y="289">ocr</text>
+  <text class="lb ok" x="150" y="289">✅ Paddle</text>
+  <text class="lb no" x="250" y="289">⚠ ONNX 后处理未完成</text>
+
+  <text class="mono ln" x="44" y="312">code_reader</text>
+  <text class="lb ok" x="150" y="312">✅</text>
+  <text class="lb sd" x="180" y="312">EAN-13 / Code128 / 二维码 · 独立旁路，不经过 OCR</text>
+
+  <text class="mono ln" x="44" y="335">ocv</text>
+  <text class="lb ok" x="150" y="335">✅</text>
+  <text class="lb sd" x="180" y="335">格式 / 长度 / 日期合法性 / 数值越界 + 形近字容错</text>
+
+  <text class="mono ln" x="44" y="360">quality</text>
+  <text class="lb ok" x="150" y="360">✅ 新增</text>
+  <text class="lb sd" x="240" y="360">八维质量量化 + 趋势（对比度 / 锐度 / 连续性 / 载墨量…）</text>
+
+  <text class="mono ln" x="44" y="383">io_comm</text>
+  <text class="lb ok" x="150" y="383">✅</text>
+  <text class="lb sd" x="180" y="383">Modbus TCP / 裸 TCP / 文件</text>
+
+  <!-- ④ 推理层 -->
+  <rect class="lyr" x="24" y="414" width="852" height="60"/>
+  <text class="lb ky" x="44" y="436">④ INFERENCE · 推理后端（可插拔，换后端只改一个参数）</text>
+  <text class="lb ok" x="44" y="458">✅ paddle（x86 生产可用）　✅ null（测试）</text>
+  <text class="lb no" x="420" y="458">⚠ onnx — 模型导出与后处理未完成</text>
+
+  <!-- ⑤ 平台层 -->
+  <rect class="lyr" x="24" y="486" width="852" height="76"/>
+  <text class="lb ky" x="44" y="508">⑤ PLATFORM · 四层抽象（换硬件只改一层）</text>
+  <text class="mono ln" x="44" y="530">capture</text>
+  <text class="lb ok" x="130" y="530">✅ simulator / opencv</text>
+  <text class="lb no" x="310" y="530">⚠ gige</text>
+  <text class="mono ln" x="400" y="530">trigger</text>
+  <text class="lb ok" x="470" y="530">✅ timer / manual / file / modbus 线圈</text>
+  <text class="mono ln" x="44" y="551">output</text>
+  <text class="lb ok" x="130" y="551">✅ modbus / tcp / file</text>
+  <text class="mono ln" x="330" y="551">inference</text>
+  <text class="lb ok" x="420" y="551">✅ paddle / null</text>
+  <text class="lb no" x="570" y="551">⚠ onnx</text>
+
+  <!-- ⑥ 表现层 -->
+  <rect class="lyr" x="24" y="574" width="852" height="76"/>
+  <text class="lb ky" x="44" y="596">⑥ PRESENTATION · 表现层（纯本地网页，零安装）</text>
+  <text class="lb ok" x="44" y="618">✅ 生产页</text>
+  <text class="lb sd" x="120" y="618">操作工，5 米外看 OK/NG</text>
+  <text class="lb ok" x="330" y="618">✅ 统计页</text>
+  <text class="lb sd" x="406" y="618">趋势 / 原因分布 / CSV</text>
+  <text class="lb ok" x="44" y="639">✅ 参数页</text>
+  <text class="lb sd" x="120" y="639">schema 自动生成表单</text>
+  <text class="lb no" x="330" y="639">⚠ 质量详情页</text>
+  <text class="lb sd" x="420" y="639">设计完成，未实现</text>
+
+  <!-- ⑦ 守护层 -->
+  <rect class="lyr" x="24" y="662" width="852" height="62"/>
+  <text class="lb ky" x="44" y="684">⑦ SUPERVISION · 守护（独立进程，主程序崩溃它仍存活）</text>
+  <text class="lb tl" x="44" y="704">原子升级 · 断电三阶段回滚 · 遥测 · 远程命令</text>
+  <text class="lb ok" x="44" y="720">✅ 已实现</text>
+
+  <!-- 层间箭头 -->
+  <g stroke="#5a6878" stroke-width="1.3" marker-end="url(#arw)" fill="none">
+    <path d="M450 80 L450 94"/>
+    <path d="M450 158 L450 172"/>
+    <path d="M450 402 L450 412"/>
+    <path d="M450 474 L450 484"/>
+    <path d="M450 562 L450 572"/>
+    <path d="M450 650 L450 660"/>
+  </g>
+
+  <!-- 图例 -->
+  <text class="lb sd" x="24" y="752">图例</text>
+  <text class="lb ok" x="72" y="752">✅ 已实现并测试</text>
+  <text class="lb no" x="220" y="752">⚠ 部分实现 / 未实现（会明确报错）</text>
+  <text class="lb sd" x="24" y="770">能力单元 9 个；未实现的都在 README 与 #honest 里列明</text>
+</svg>

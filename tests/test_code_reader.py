@@ -6,7 +6,7 @@
   C 图（金属刻印）：无条码
 """
 from _helper import (ROOT, EXAMPLES, SAMPLE_BARCODE, SAMPLE_BOX,  # noqa: E402
-                     SAMPLE_METAL, image_or_skip)
+                     SAMPLE_METAL, image_or_skip, imread)
 import os
 import sys
 
@@ -59,7 +59,7 @@ for name, path, expect in CASES:
     if not os.path.exists(path):
         print(f"  [跳过] {name}")
         continue
-    img = cv2.imread(path)
+    img = imread(path)
     out = r.run({"image": img}, {})
     print(f"\n  ▶ {name}  {out['count']} 个码，尝试 {out['attempts']} 次，{out['elapsed_ms']:.0f} ms")
     for c in out["codes"]:

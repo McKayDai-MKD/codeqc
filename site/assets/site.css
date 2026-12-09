@@ -175,6 +175,8 @@ h1 em {
   /* 下划线用背景画，比 text-decoration 好控高度 */
   background: linear-gradient(transparent 62%, rgba(61, 220, 151, 0.16) 62%);
 }
+/* h2 里的 em 也去掉斜体：中文斜体是浏览器合成的假斜体，很难看 */
+h2 em { font-style: normal; color: var(--c-signal); }
 .lede {
   margin: 18px 0 0; max-width: 46ch;
   font-size: 16px; line-height: 1.75; color: var(--c-dim);
@@ -589,6 +591,137 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
 .tp-foot a { color: var(--c-signal); text-decoration: none; border-bottom: 1px solid rgba(61, 220, 151, 0.3); }
 .tp-foot a:hover { border-bottom-color: var(--c-signal); }
 
+/* ══ 质量体检单（八维指标表） ══ */
+.qreport {
+  border: 1px solid var(--c-line2); border-radius: 6px;
+  background: var(--c-panel); overflow: hidden;
+}
+.qr-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px;
+  padding: 13px 18px; border-bottom: 1px solid var(--c-line);
+  background: var(--c-panel2);
+}
+.qr-title { font-size: 13.5px; font-weight: 600; color: var(--c-text); }
+.qr-meta { font-size: 11.5px; color: var(--c-faint); font-family: var(--mono); }
+
+.qtab-wrap { overflow-x: auto; }
+.qtab { width: 100%; border-collapse: collapse; }
+.qtab thead th {
+  text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--c-line);
+  font-family: var(--mono); font-size: 10.5px; font-weight: 500;
+  color: var(--c-faint); letter-spacing: 0.06em; text-transform: uppercase;
+  white-space: nowrap;
+}
+.qtab td {
+  padding: 10px 14px; border-bottom: 1px solid var(--c-line);
+  font-size: 13px; color: var(--c-dim); vertical-align: middle;
+}
+.qtab tbody tr:last-child td { border-bottom: none; }
+.qtab tr.bad td { background: rgba(255, 140, 66, 0.045); }
+.qtab td:first-child { color: var(--c-text); white-space: nowrap; }
+.qtab .qk { font-family: var(--mono); font-size: 10.5px; color: var(--c-faint); }
+.qtab .qm {
+  font-family: var(--mono); font-size: 12.5px; color: var(--c-text);
+  text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.qtab .qm.na { color: var(--c-faint); }
+.qs {
+  display: inline-block; padding: 1px 7px; border-radius: 3px;
+  font-family: var(--mono); font-size: 10.5px; white-space: nowrap;
+}
+.qs.ok { color: var(--c-signal); background: rgba(61, 220, 151, 0.10); border: 1px solid rgba(61, 220, 151, 0.22); }
+.qs.ng { color: var(--c-warn); background: rgba(255, 140, 66, 0.10); border: 1px solid rgba(255, 140, 66, 0.24); }
+.qs.na { color: var(--c-faint); background: transparent; border: 1px solid var(--c-line2); }
+
+.qr-foot {
+  padding: 14px 18px; border-top: 1px solid var(--c-line2);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px;
+}
+.qr-verdict { display: flex; align-items: baseline; gap: 8px; flex: 0 0 auto; }
+.qv-label { font-size: 11.5px; color: var(--c-faint); font-family: var(--mono); }
+.qv-num { font-family: var(--mono); font-size: 26px; font-weight: 600; color: var(--c-warn); line-height: 1; }
+.qv-of { font-family: var(--mono); font-size: 12px; color: var(--c-faint); }
+.qv-tag {
+  padding: 2px 8px; border-radius: 3px; font-size: 11px; font-family: var(--mono);
+}
+.qv-tag.ng { color: var(--c-warn); background: rgba(255, 140, 66, 0.12); border: 1px solid rgba(255, 140, 66, 0.28); }
+.qr-foot p { margin: 0; font-size: 12.5px; color: var(--c-dim); line-height: 1.7; flex: 1 1 300px; }
+.qr-foot b { color: var(--c-text); }
+
+/* ══ 协议 / 硬件矩阵 ══ */
+.mtx-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.mtx {
+  border: 1px solid var(--c-line2); border-radius: 6px;
+  background: var(--c-panel); overflow: hidden;
+}
+.mtx-head {
+  padding: 11px 16px; border-bottom: 1px solid var(--c-line);
+  background: var(--c-panel2);
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.07em;
+  text-transform: uppercase; color: var(--c-dim);
+}
+.mtab { width: 100%; border-collapse: collapse; }
+.mtab thead th {
+  text-align: left; padding: 8px 16px; border-bottom: 1px solid var(--c-line);
+  font-family: var(--mono); font-size: 10px; font-weight: 500;
+  color: var(--c-faint); letter-spacing: 0.07em; text-transform: uppercase;
+  white-space: nowrap;
+}
+.mtab td {
+  padding: 9px 16px; border-bottom: 1px solid var(--c-line);
+  font-size: 12.5px; color: var(--c-dim);
+}
+.mtab tbody tr:last-child td { border-bottom: none; }
+.mtab td:first-child { color: var(--c-text); }
+.mtab.wide td:nth-child(2) { white-space: nowrap; }
+.mtab.wide td:nth-child(3) { font-size: 12px; color: var(--c-faint); }
+.ms { font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+.ms.ok { color: var(--c-signal); }
+.ms.no { color: var(--c-warn); }
+.ms.x  { color: var(--c-faint); text-decoration: line-through; }
+.mtx-note {
+  padding: 11px 16px; border-top: 1px solid var(--c-line2);
+  font-size: 12px; color: var(--c-faint); line-height: 1.7;
+  background: var(--c-void);
+}
+.mtx-note b { color: var(--c-dim); }
+
+/* ══ Roadmap 四列 ══ */
+.road { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--c-line); border: 1px solid var(--c-line); border-radius: 5px; overflow: hidden; }
+.road-col { background: var(--c-panel); padding: 18px 16px 20px; }
+.road-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.rm-tag {
+  font-family: var(--mono); font-size: 10px; padding: 2px 7px;
+  border-radius: 3px; white-space: nowrap;
+}
+.rm-tag.ok { color: var(--c-signal); background: rgba(61, 220, 151, 0.10); border: 1px solid rgba(61, 220, 151, 0.22); }
+.rm-tag.warn { color: var(--c-warn); background: rgba(255, 140, 66, 0.10); border: 1px solid rgba(255, 140, 66, 0.24); }
+.rm-tag.mid { color: var(--c-info); background: rgba(74, 158, 255, 0.10); border: 1px solid rgba(74, 158, 255, 0.22); }
+.rm-tag.na { color: var(--c-faint); border: 1px solid var(--c-line2); }
+.rm-v { font-family: var(--mono); font-size: 10.5px; color: var(--c-faint); }
+.road-col ul { margin: 0; padding: 0; list-style: none; }
+.road-col li {
+  position: relative; padding-left: 14px; margin-bottom: 8px;
+  font-size: 12.5px; color: var(--c-dim); line-height: 1.65;
+}
+.road-col li::before {
+  content: ""; position: absolute; left: 0; top: 8px;
+  width: 4px; height: 4px; border-radius: 50%; background: var(--c-line2);
+}
+.road-col.done li::before { background: var(--c-signal); opacity: .6; }
+.road-col.now li::before { background: var(--c-warn); }
+.road-col li b { color: var(--c-text); font-weight: 600; }
+.road-col li code {
+  font-family: var(--mono); font-size: 11px; color: var(--c-signal);
+  background: rgba(61, 220, 151, 0.07); border: 1px solid rgba(61, 220, 151, 0.16);
+  border-radius: 3px; padding: 0 4px;
+}
+.rm-block {
+  display: inline-block; margin-left: 4px; padding: 0 5px;
+  font-family: var(--mono); font-size: 9.5px; color: var(--c-warn);
+  border: 1px solid rgba(255, 140, 66, 0.3); border-radius: 2px;
+}
+
 /* ══ 页脚 ══ */
 .ft { border-top: 1px solid var(--c-line); background: var(--c-void); padding: 40px 0 28px; }
 .ft-in { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 32px; }
@@ -620,6 +753,7 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
   .metric:nth-child(3) { border-right: none; }
   .metric:nth-child(4) { padding-left: 0; }
   .grid-3 { grid-template-columns: repeat(2, 1fr); }
+  .road { grid-template-columns: repeat(2, 1fr); }
   .meas { grid-template-columns: repeat(2, 1fr); }
   .ft-in { grid-template-columns: 1fr 1fr; gap: 26px; }
 }
@@ -652,6 +786,12 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
 
   .sec { padding: 48px 0; }
   .grid-3, .steps, .meas { grid-template-columns: 1fr; }
+  .mtx-2 { grid-template-columns: 1fr; }
+  .road { grid-template-columns: 1fr; }
+  /* 表格在小屏改成可横向滑动，而不是把字挤成竖排 */
+  .mtx .mtab, .qreport .qtab { min-width: 460px; }
+  .mtx { overflow-x: auto; }
+  .qr-foot { flex-direction: column; align-items: flex-start; }
   .specimen { grid-template-columns: 1fr; }
   .specimen img { border-right: none; border-bottom: 1px solid var(--c-line); max-height: 130px; }
   .ft-in { grid-template-columns: 1fr; }

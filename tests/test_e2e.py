@@ -7,7 +7,7 @@
 3. 判定结果和人工看图的结论一致
 """
 from _helper import (ROOT, EXAMPLES, SAMPLE_BARCODE,  # noqa: E402
-                     SAMPLE_BOX, SAMPLE_METAL)
+                     SAMPLE_BOX, SAMPLE_METAL, imread)
 import json
 import os
 
@@ -82,7 +82,7 @@ for c in CASES:
     print(f"\n▶ {c['name']}")
     print(f"  预期: {'OK' if c['expect_ok'] else 'NG'}  （{c['why']}）")
 
-    img = cv2.imread(c["path"])
+    img = imread(c["path"])
 
     t0 = time.perf_counter()
     ocr_out = ocr.run({"image": img}, {})

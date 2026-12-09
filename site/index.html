@@ -48,7 +48,9 @@
       <a href="#screenshot">界面</a>
       <a href="#capability">能力</a>
       <a href="#arch">架构</a>
-      <a href="#pipeline">流程</a>
+      <a href="#quality">质量量化</a>
+      <a href="#support">协议硬件</a>
+      <a href="#roadmap">路线图</a>
       <a href="#start">快速开始</a>
       <a href="#honest">已知限制</a>
       <a href="#compare">对比</a>
@@ -193,8 +195,8 @@
     </div>
     <div class="metric">
       <div class="m-k">能力单元</div>
-      <div class="m-v">9<span class="unit">/ 14</span></div>
-      <div class="m-n">剩余 5 个见已知限制</div>
+      <div class="m-v">10<span class="unit">/ 15</span></div>
+      <div class="m-n">含新增 quality · 剩余 5 个见已知限制</div>
     </div>
   </div>
 </div>
@@ -313,6 +315,20 @@
       <div class="cell">
         <div class="cell-ico">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 13.5V9M6 13.5V5.5M10 13.5V7.5M14 13.5V2.5"/>
+          </svg>
+        </div>
+        <h3>质量量化 <span style="color:var(--c-signal);font-size:10px;font-family:var(--mono);vertical-align:middle">NEW</span></h3>
+        <p>
+          八维打分：对比度 / 锐度 / 连续性 / 载墨量 / 置信度 / 一致性 / 偏移 / 条码。
+          每项 0–4 级，<b>总等级取最低那项</b>。带趋势斜率。
+          <span class="code-inline">quality</span>
+        </p>
+      </div>
+
+      <div class="cell">
+        <div class="cell-ico">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <path d="M1.5 2.5h4v11h-4zM6.5 2.5h3v11h-3zM10.5 2.5h4v11h-4z"/>
           </svg>
         </div>
@@ -385,7 +401,16 @@
     </div>
 
     <div class="arch-fig">
-      <img src="assets/flow.svg" alt="codeqc 数据流架构图：触发 → 取图 → 预处理 → 识别 → 判定 → 输出 / 归档" width="640" height="360">
+      <img src="assets/arch-layers.svg" alt="codeqc 七层架构：配置 / 编排 / 能力 / 推理 / 平台 / 表现 / 守护，标注每一层的实现状态" width="900" height="780">
+      <div class="arch-cap">
+        <span><b>✅ 绿</b> = 已实现并测试</span>
+        <span><b>⚠ 橙</b> = 未实现（调用会明确报错，不静默失败）</span>
+        <span>七层，换硬件只改平台层</span>
+      </div>
+    </div>
+
+    <div class="arch-fig" style="margin-top:16px">
+      <img src="assets/flow.svg" alt="codeqc 单帧数据流：触发 → 取图 → 预处理 → 识别 → 判定 → 输出 / 归档" width="640" height="360">
       <div class="arch-cap">
         <span><b>绿框</b> = 已实现并测试</span>
         <span><b>灰框</b> = 界面层</span>
@@ -417,6 +442,237 @@
           轮询断线恢复的逻辑几乎为零，现场调试时少一个故障源。
         </p>
       </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 质量量化 ═══════════ -->
+<section class="sec" id="quality">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker">Quality Metrics</span>
+      <h2>不是"合格 / 不合格"，是<em>八个数</em></h2>
+      <p>
+        只有 OK/NG 二值判定，客户问"差多少"时答不出来。
+        现在每件产品出一份体检单：八个维度分别打分，每项 0–4 级，
+        <b>总等级取最低的那一项</b> —— 一个维度塌了，整件就不算过。
+      </p>
+    </div>
+
+    <div class="qreport">
+      <div class="qr-head">
+        <span class="qr-title">质量体检单</span>
+        <span class="qr-meta">示例：某件金属刻印品 · 有 OCR 结果 · 已标定参考位</span>
+      </div>
+      <div class="qtab-wrap">
+        <table class="qtab">
+        <thead>
+          <tr><th>维度</th><th>测什么</th><th>值</th><th>级</th><th>状态</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>印刷对比度 <span class="qk">PCS</span></td><td>字与底的反射率差</td><td class="qm">0.830</td><td class="qm">4.0</td><td><span class="qs ok">通过</span></td></tr>
+          <tr><td>边缘锐度</td><td>字边缘糊没糊</td><td class="qm">0.868</td><td class="qm">4.0</td><td><span class="qs ok">通过</span></td></tr>
+          <tr><td>笔画连续性</td><td>断笔、虚印、碎笔画</td><td class="qm">0.998</td><td class="qm">4.0</td><td><span class="qs ok">通过</span></td></tr>
+          <tr><td>载墨量</td><td>墨量够不够（喷头堵塞早期）</td><td class="qm">0.893</td><td class="qm">4.0</td><td><span class="qs ok">通过</span></td></tr>
+          <tr class="bad"><td>OCR 最低置信度</td><td>最不可靠那个字段</td><td class="qm">0.507</td><td class="qm">1.0</td><td><span class="qs ng">不过</span></td></tr>
+          <tr class="bad"><td>字符高度一致性</td><td>同一行内字是否忽大忽小</td><td class="qm">0.192</td><td class="qm">0.0</td><td><span class="qs ng">不过</span></td></tr>
+          <tr class="bad"><td>位置偏移</td><td>整段字相对标准位置偏了多少</td><td class="qm">1771px</td><td class="qm">0.0</td><td><span class="qs ng">不过</span></td></tr>
+          <tr><td>条码可读性</td><td>条码能不能稳定解出</td><td class="qm na">—</td><td class="qm na">—</td><td><span class="qs na">没测</span></td></tr>
+        </tbody>
+        </table>
+      </div>
+      <div class="qr-foot">
+        <div class="qr-verdict">
+          <span class="qv-label">总等级</span>
+          <span class="qv-num">0.0</span>
+          <span class="qv-of">/ 4.0</span>
+          <span class="qv-tag ng">不合格</span>
+        </div>
+        <p>
+          注意最后一行是<b>「没测」不是「不合格」</b>。缺指标不等于不合格 ——
+          把"没测"当成"不合格"，报告就失去意义了。
+        </p>
+      </div>
+    </div>
+
+    <div class="grid grid-3" style="margin-top:24px">
+      <div class="cell">
+        <h3>标准从哪来</h3>
+        <p>
+          <b>ISO/IEC 30116</b> 的印刷对比度 PCS 概念，
+          <b>ISO/IEC 15415 / 15416</b> 的 A–F 分级与「取最低值」聚合规则。
+          每条指标都标了依据等级：<code class="code-inline">standard</code> /
+          <code class="code-inline">derived</code> /
+          <code class="code-inline">heuristic</code>，最后一种不许写进验收报告。
+        </p>
+      </div>
+      <div class="cell">
+        <h3>比单帧值更重要的是趋势</h3>
+        <p>
+          喷码是<b>渐变失效</b> —— 喷头慢慢堵、墨慢慢少，单帧看不出来。
+          20 件的滑动均值会先掉下来。所以同时给均值和斜率，
+          <b>斜率为负比当前值本身更值得报警</b>。
+        </p>
+      </div>
+      <div class="cell">
+        <h3>一条被实测推翻的设计</h3>
+        <p>
+          第一版直接对整张原图算 PCS，三张样品 —— 包括已知看不清的金属刻印 ——
+          <b>全部满分</b>。整图 90% 是背景，测的根本不是字。
+          改成必须先定位到可信字符区域，<b>定位不到就明确拒绝出报告</b>。
+        </p>
+      </div>
+    </div>
+
+    <div class="honest" style="margin-top:24px">
+      <h3>质量量化的口径纪律</h3>
+      <ul>
+        <li><b>绝对指标只在标定过的光学条件下有意义。</b>没标定的相机拍出来的数，只能自己跟自己比。</li>
+        <li><b>条码那个数不是 ISO 15416 等级。</b>真等级要标定验码器（固定四向打光 + 反射率基准），软件从一张照片算不出来。别对外这么说。</li>
+        <li><b>清晰度的绝对阈值还没定。</b>需要多档模糊度的实拍样本标定，现在只有 3 张图。</li>
+        <li><b>位置偏移要先标参考位。</b>没标定时该指标返回"—"，不返回 0。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 协议与硬件 ═══════════ -->
+<section class="sec" id="support">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker">Protocols &amp; Hardware</span>
+      <h2>能接什么、接不了什么，<em>都写在这</em></h2>
+      <p>
+        不列"全都支持"的清单。每一项都标了真实状态 ——
+        没实现的不画成已实现，因为部署时才发现少一个协议，代价是停产。
+      </p>
+    </div>
+
+    <div class="mtx-2">
+      <div class="mtx">
+        <div class="mtx-head">产线侧 · PLC / IO</div>
+        <table class="mtab">
+          <thead><tr><th>协议</th><th>状态</th></tr></thead>
+          <tbody>
+            <tr><td>Modbus TCP 线圈/寄存器</td><td><span class="ms ok">✅ 已实现</span></td></tr>
+            <tr><td>裸 TCP（自定义报文）</td><td><span class="ms ok">✅ 已实现</span></td></tr>
+            <tr><td>文件输出（调试）</td><td><span class="ms ok">✅ 已实现</span></td></tr>
+            <tr><td>西门子 S7（1200/1500）</td><td><span class="ms no">⚠ 计划中</span></td></tr>
+            <tr><td>三菱 MC</td><td><span class="ms no">⚠ 计划中</span></td></tr>
+            <tr><td>欧姆龙 FINS</td><td><span class="ms no">⚠ 计划中</span></td></tr>
+            <tr><td>OPC UA</td><td><span class="ms no">⚠ 计划中</span></td></tr>
+            <tr><td>EtherNet/IP</td><td><span class="ms no">⚠ 计划中</span></td></tr>
+            <tr><td>PROFINET</td><td><span class="ms x">✗ 不做</span></td></tr>
+          </tbody>
+        </table>
+        <div class="mtx-note">协议只按客户需求加。每多一个就多一份维护成本。</div>
+      </div>
+
+      <div class="mtx">
+        <div class="mtx-head">相机侧</div>
+        <table class="mtab">
+          <thead><tr><th>接口</th><th>状态</th></tr></thead>
+          <tbody>
+            <tr><td>模拟器（循环喂图）</td><td><span class="ms ok">✅ 已实现</span></td></tr>
+            <tr><td>USB / UVC（OpenCV）</td><td><span class="ms ok">✅ 已实现</span></td></tr>
+            <tr><td>GigE Vision</td><td><span class="ms no">⚠ 未实现</span></td></tr>
+            <tr><td>海康 MVS SDK</td><td><span class="ms no">⚠ 计划中</span></td></tr>
+            <tr><td>大恒 / Basler</td><td><span class="ms no">⚠ 计划中</span></td></tr>
+            <tr><td>USB3 Vision</td><td><span class="ms no">⚠ 计划中</span></td></tr>
+            <tr><td>线扫相机</td><td><span class="ms no">⚠ 计划中</span></td></tr>
+          </tbody>
+        </table>
+        <div class="mtx-note">GigE 调用会明确报"需海康 MVS 或大恒 SDK"，<b>不静默失败</b>。</div>
+      </div>
+    </div>
+
+    <div class="mtx" style="margin-top:16px">
+      <div class="mtx-head">计算平台与节拍边界</div>
+      <table class="mtab wide">
+        <thead><tr><th>平台</th><th>状态</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><b>x86 工控机</b>（Ubuntu 22.04）</td><td><span class="ms ok">✅ 唯一验证过</span></td><td>无 GPU、无 AVX2 的老机器：68 件/分钟，内存 511–647MB</td></tr>
+          <tr><td>Windows</td><td><span class="ms no">⚠ 可跑未充分验证</span></td><td>建议 WSL2</td></tr>
+          <tr><td>RK3588（Radxa CM5）</td><td><span class="ms no">⚠ 未验证</span></td><td>移植指南已写，<b>没实机检验</b></td></tr>
+          <tr><td>Jetson Orin</td><td><span class="ms no">⚠ 未验证</span></td><td>需 TensorRT 后端</td></tr>
+          <tr><td>树莓派 4/5</td><td><span class="ms no">⚠ 未验证</span></td><td>算力偏低，只建议低速场景</td></tr>
+        </tbody>
+      </table>
+      <div class="mtx-note">
+        <b>节拍边界：</b>≤30 件/分钟 ✅ 纯 CPU 够用　·　30–60 件/分钟 ⚠ 需实测　·　
+        &gt;60 件/分钟 ✗ 需 NPU 或 GPU。
+        <b>这是有意识的取舍，不是疏忽 —— 高速产线放弃了，把低速场景做透。</b>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ Roadmap ═══════════ -->
+<section class="sec" id="roadmap">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker">Roadmap</span>
+      <h2>接下来做什么，<em>按什么排</em></h2>
+      <p>
+        排队原则只有一条：<b>不做"看起来很完整"的，只做拿到客户后必须做的。</b>
+        所以越靠前的越确定，越靠后的越可能不做。
+      </p>
+    </div>
+
+    <div class="road">
+      <div class="road-col done">
+        <div class="road-h"><span class="rm-tag ok">已完成</span><span class="rm-v">v0.1.0</span></div>
+        <ul>
+          <li>七层架构 + 10 个能力单元</li>
+          <li>三块界面（生产 / 统计 / 参数）</li>
+          <li>Modbus TCP、PLC 线圈触发</li>
+          <li>SQLite 归档，双表设计</li>
+          <li>守护进程：原子升级、断电回滚</li>
+          <li>455 项测试</li>
+        </ul>
+      </div>
+
+      <div class="road-col now">
+        <div class="road-h"><span class="rm-tag warn">正在做</span><span class="rm-v">v0.2.x</span></div>
+        <ul>
+          <li><b>八维质量量化</b>（已完成，32 项回归测试）</li>
+          <li>质量详情页（设计完成）</li>
+          <li><code>codeqc quality</code> 命令</li>
+          <li>质量指标进 SQLite</li>
+          <li>清晰度绝对阈值标定 <span class="rm-block">缺样本</span></li>
+        </ul>
+      </div>
+
+      <div class="road-col next">
+        <div class="road-h"><span class="rm-tag mid">拿到付费客户后</span><span class="rm-v">v0.3</span></div>
+        <ul>
+          <li>工业相机 GigE 后端</li>
+          <li>第二个 PLC 协议</li>
+          <li>配方热切换 + 在途产品保护</li>
+          <li>客户工况参数模板</li>
+        </ul>
+      </div>
+
+      <div class="road-col later">
+        <div class="road-h"><span class="rm-tag na">按需，不排期</span><span class="rm-v">之后</span></div>
+        <ul>
+          <li>RK3588 / Jetson 移植、NPU 加速</li>
+          <li>异常检测（PatchCore，用于外观缺陷）</li>
+          <li>MQTT / OPC UA / MES 对接</li>
+          <li>多相机同步</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="honest" style="margin-top:20px">
+      <h3>明确不做</h3>
+      <ul>
+        <li><b>硬件整机、外壳、模具</b> —— 没有预付款不碰</li>
+        <li><b>CE / FCC 认证</b> —— 没有海外客户明确要求不做</li>
+        <li><b>"支持所有相机所有 PLC"</b> —— 每多一个就多一份维护，扛不住</li>
+        <li><b>图形化拖拽流程编辑器</b> —— YAML 够用，拖拽是另一个产品</li>
+        <li><b>Windows 桌面客户端</b> —— 浏览器更轻、可远程、可多端</li>
+      </ul>
     </div>
   </div>
 </section>
@@ -723,7 +979,7 @@
           <tr>
             <td>模块数量</td>
             <td><span class="yes">多</span>　但大量是参数变体</td>
-            <td><span class="mid">少</span>　9 个单元，每个都能用</td>
+            <td><span class="mid">少</span>　10 个单元，每个都能用</td>
           </tr>
           <tr>
             <td>上手门槛</td>

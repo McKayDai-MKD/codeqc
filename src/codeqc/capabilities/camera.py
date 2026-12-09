@@ -210,7 +210,10 @@ class SimulatorBackend(Backend):
                             p = str(cand)
                     except Exception:
                         pass
-                im = cv2.imread(p)
+                # ★ 不能用 cv2.imread：中文路径会静默返回 None，
+                #   表现为"样板图全部读取失败"，误以为是图坏了。
+                from .quality import imread_unicode
+                im = imread_unicode(p)
                 if im is not None:
                     self._cache.append(im)
             if not self._cache:
