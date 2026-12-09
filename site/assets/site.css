@@ -559,6 +559,36 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
 .cta p { color: var(--c-dim); max-width: 48ch; margin: 14px auto 0; font-size: 15px; }
 .cta-btns { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
 
+/* ══ 验证路径（对比区之后）：把"敢当场验"落成动作 ══ */
+.testpath {
+  margin-top: 26px; border: 1px solid var(--c-line2); border-radius: 6px;
+  background: var(--c-panel); overflow: hidden;
+}
+.tp-head {
+  padding: 12px 18px; border-bottom: 1px solid var(--c-line);
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--c-signal);
+}
+.tp-steps {
+  counter-reset: tp; margin: 0; padding: 0; list-style: none;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--c-line);
+}
+.tp-steps li {
+  counter-increment: tp; background: var(--c-panel); padding: 18px 18px 20px;
+  font-size: 13px; line-height: 1.7; color: var(--c-dim);
+}
+.tp-steps li::before {
+  content: "0" counter(tp); display: block; margin-bottom: 7px;
+  font-family: var(--mono); font-size: 10.5px; color: var(--c-faint); letter-spacing: 0.1em;
+}
+.tp-steps li b { display: block; color: var(--c-text); font-weight: 600; margin-bottom: 5px; }
+.tp-foot {
+  padding: 13px 18px; border-top: 1px solid var(--c-line);
+  font-size: 12.5px; color: var(--c-faint); line-height: 1.7;
+}
+.tp-foot a { color: var(--c-signal); text-decoration: none; border-bottom: 1px solid rgba(61, 220, 151, 0.3); }
+.tp-foot a:hover { border-bottom-color: var(--c-signal); }
+
 /* ══ 页脚 ══ */
 .ft { border-top: 1px solid var(--c-line); background: var(--c-void); padding: 40px 0 28px; }
 .ft-in { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 32px; }
@@ -631,6 +661,7 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
   .fields, .meters { padding-left: 16px; padding-right: 16px; }
   .arch-cap { flex-direction: column; gap: 5px; }
   .honest { padding: 18px; }
+  .tp-steps { grid-template-columns: 1fr; }
 }
 
 /* 打印：给人拿去打印评审用的 */

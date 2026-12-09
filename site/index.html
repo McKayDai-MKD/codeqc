@@ -671,10 +671,12 @@
   <div class="wrap">
     <div class="sec-head">
       <span class="sec-kicker">Positioning</span>
-      <h2>和商业方案比，赢在哪、输在哪</h2>
+      <h2>精度不是不做，是换个办法算</h2>
       <p>
-        商业视觉软件的算法内核多是 Halcon 这类成熟商业库，精度上打不过。
-        所以不在这条线上竞争。
+        商业视觉软件的算法内核多是 Halcon 这类成熟商业库。但难工况下真正卡住的，
+        早就不在算法本身 —— 激光刻印、金属反光、点阵字体这类活，能扛的都是整词深度学习识别，
+        老办法的字符分割先崩。这一代方法是开源公开的，我们用同一代。
+        <b>真正比不过的是"在所有工况上都稳"：那靠的是它二十年攒下的样本，那得一个工况一个工况地挣。</b>
       </p>
     </div>
 
@@ -689,9 +691,9 @@
         </thead>
         <tbody>
           <tr>
-            <td>难工况的极致精度</td>
-            <td><span class="yes">强</span>　成熟算法库数十年积累</td>
-            <td><span class="no">不如</span>　承认差距，不追</td>
+            <td>难工况的精度</td>
+            <td><span class="yes">稳</span>　海量真实样本喂了二十年</td>
+            <td><span class="mid">同一代方法</span>　缺样本，得逐个工况验</td>
           </tr>
           <tr>
             <td>授权成本</td>
@@ -733,9 +735,23 @@
     </div>
 
     <p style="margin-top:18px;font-size:13.5px;color:var(--c-dim);max-width:62ch">
-      <b style="color:var(--c-text)">一句话：不在"算得准"上赢，在"装得上、用得起、改得动"上赢。</b>
-      如果工况本身极其苛刻（低对比、强反光、极高速），现阶段别用这套。
+      <b style="color:var(--c-text)">一句话：它赢在"什么工况都稳"，我赢在"这个工况敢当场验"。</b>
+      工况极其苛刻（低对比、强反光、极高速）时我不会拍胸脯 —— 先测，测不过就说测不过。
+      但在装得上、用得起、改得动这三件事上，它没有还手的余地。
     </p>
+
+    <div class="testpath">
+      <div class="tp-head">拿最难的那件来</div>
+      <ol class="tp-steps">
+        <li><b>你给图</b><span>一件你认为打得最差的件，相机拍一张，涂掉品牌名。</span></li>
+        <li><b>我当场跑</b><span>把你这张图接到链路上实际跑一遍，把识别串、置信度、耗时一起给你，不修饰。</span></li>
+        <li><b>过就谈，不过就说</b><span>测不过的工况我直接讲测不过，不拿"调调就好了"拖着。</span></li>
+      </ol>
+      <div class="tp-foot">
+        这套流程现在还缺样本 —— 样本越杂，能承诺的工况才越多。
+        <a href="https://github.com/McKayDai-MKD/codeqc/issues/new?template=sample-image.yml&amp;title=%5B%E6%A0%B7%E5%9B%BE%5D+&amp;labels=sample-image">先丢一张过来</a>
+      </div>
+    </div>
   </div>
 </section>
 
