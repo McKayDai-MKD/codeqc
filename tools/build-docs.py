@@ -378,7 +378,7 @@ TPL = """<!DOCTYPE html>
       <span>·</span>
       <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
       <span>·</span>
-      <a href="mailto:mckay@mk-service.cn?subject=codeqc%20%E5%92%A8%E8%AF%A2">mckay@mk-service.cn</a>
+      <a href="mailto:mckay@codeqc.net?subject=codeqc%20%E5%92%A8%E8%AF%A2">mckay@codeqc.net</a>
       <span class="sp"></span>
       <span>Apache-2.0</span>
     </div>
@@ -709,7 +709,7 @@ def main() -> int:
       <span>·</span>
       <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
       <span>·</span>
-      <a href="mailto:mckay@mk-service.cn?subject=codeqc%20%E5%92%A8%E8%AF%A2">mckay@mk-service.cn</a>
+      <a href="mailto:mckay@codeqc.net?subject=codeqc%20%E5%92%A8%E8%AF%A2">mckay@codeqc.net</a>
       <span class="sp"></span>
       <span>Apache-2.0</span>
     </div>

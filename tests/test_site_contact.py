@@ -23,7 +23,7 @@ INDEX = ROOT / "site" / "index.html"
 DOCS = ROOT / "site" / "docs"
 
 # 商务邮箱。改这个值时要同时改 site/index.html 与 build-docs.py
-CONTACT_EMAIL = "mckay@mk-service.cn"
+CONTACT_EMAIL = "mckay@codeqc.net"
 
 
 def _html() -> str:
@@ -212,3 +212,59 @@ def test_live_no_email_obfuscation():
     assert "__cf_email__" not in html, "页面仍有 CF 混淆占位元素"
     assert f"mailto:{CONTACT_EMAIL}" in html, "线上 mailto 链接丢失"
     assert html.count(CONTACT_EMAIL) >= 3, "线上明文邮箱太少，可能被改写"
+
+
+# ── ★ 邮箱域名必须真的能收信 ────────────────────────────
+@pytest.mark.skipif(
+    not __import__("os").environ.get("CODEQC_LIVE"),
+    reason="DNS 查询，设 CODEQC_LIVE=1 才跑")
+def test_contact_email_domain_has_mx():
+    """邮箱域名必须有 MX 记录。
+
+    ★ 2026-12-10：把联系邮箱从 mckay@mk-service.cn 改成 mckay@codeqc.net 时，
+      发现 codeqc.net **一条 MX 都没有** —— 页面上写着邮箱，客户一发就退回。
+      这比"没有联系方式"更糟：客户发了信以为我们会回，等一周没动静。
+
+      上线前必须先建好收信通道（本次用 CF Email Routing 转发到旧邮箱）。
+      这条测试查 DNS，本地文件改对了也拦不住。
+    """
+    # ★ 用 dnspython 风格的手写查询不现实，这里用系统解析器；
+    #   若解析器不通就 skip（不能因为本机网络问题报红 —— 那是假警报）。
+    import socket
+    import struct
+
+    domain = CONTACT_EMAIL.split("@")[1]
+
+    def query_mx(name: str, timeout: float = 8.0):
+        """最小 DNS 查询：只问 MX（type 15），返回记录数。"""
+        # 找一个可用解析器：优先系统 /etc/resolv.conf 太麻烦，
+        # 直接用 socket 读系统配置拿到的 nameserver 不可靠，
+        # 所以依次试常见公共 DNS。
+        servers = ["223.5.5.5", "119.29.29.29", "8.8.8.8"]
+        qid = 0x1234
+        q = struct.pack(">HHHHHH", qid, 0x0100, 1, 0, 0, 0)
+        for part in name.split("."):
+            q += bytes([len(part)]) + part.encode()
+        q += b"\x00" + struct.pack(">HH", 15, 1)
+
+        for srv in servers:
+            try:
+                sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                sock.settimeout(timeout)
+                sock.sendto(q, (srv, 53))
+                data, _ = sock.recvfrom(2048)
+                sock.close()
+                # ancount 在偏移 6，2 字节
+                ancount = struct.unpack(">H", data[6:8])[0]
+                return ancount
+            except Exception:
+                continue
+        return None
+
+    ancount = query_mx(domain)
+    if ancount is None:
+        pytest.skip("DNS 解析不通（本机网络问题），跳过")
+
+    assert ancount > 0, (
+        f"{domain} 没有 MX 记录 —— "
+        "邮箱收不到信，上线等于让客户白写信")
