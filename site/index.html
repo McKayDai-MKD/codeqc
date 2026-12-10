@@ -22,6 +22,57 @@
 <meta name="twitter:image" content="https://codeqc.net/assets/og-cover.jpg">
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
 <link rel="stylesheet" href="assets/site.css">
+
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "Organization",
+   "@id": "https://codeqc.net/#org",
+   "name": "MKD Studio",
+   "alternateName": "默客戴",
+   "url": "https://codeqc.net/",
+   "email": "mckay@mk-service.cn",
+   "description": "工业视觉与机器可读性工程。codeqc 是开源的工业喷码质量检测系统。",
+   "sameAs": [
+    "https://github.com/McKayDai-MKD"
+   ],
+   "contactPoint": [
+    {
+     "@type": "ContactPoint",
+     "contactType": "sales",
+     "email": "mckay@mk-service.cn",
+     "availableLanguage": [
+      "zh-CN",
+      "en"
+     ]
+    }
+   ]
+  },
+  {
+   "@type": "SoftwareApplication",
+   "@id": "https://codeqc.net/#software",
+   "name": "codeqc",
+   "applicationCategory": "BusinessApplication",
+   "operatingSystem": "Linux, Windows",
+   "url": "https://codeqc.net/",
+   "description": "开源的工业喷码/条码质量检测系统：识别字符、量化八维指标、按 ISO 分档，结果可存可查可告警。",
+   "license": "https://www.apache.org/licenses/LICENSE-2.0",
+   "isAccessibleForFree": true,
+   "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "CNY"
+   },
+   "author": {
+    "@id": "https://codeqc.net/#org"
+   },
+   "codeRepository": "https://github.com/McKayDai-MKD/codeqc"
+  }
+ ]
+}
+</script>
 </head>
 <body>
 
@@ -77,6 +128,7 @@
           <a href="#honest"><b>已知限制</b><span>做不到什么</span></a>
           <a href="#compare"><b>对比</b><span>跟商业方案差在哪</span></a>
           <a href="#roadmap"><b>路线图</b><span>接下来做什么</span></a>
+          <a href="#contact"><b>联系</b><span>装不上、想问、想定制</span></a>
         </div>
       </div>
 
@@ -1613,6 +1665,46 @@
   </div>
 </section>
 
+<!-- ═══════════ 联系 ═══════════ -->
+<section class="sec" id="contact">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="sec-kicker">Contact</span>
+      <h2>想装一套，<br><em>或者只是想问问</em></h2>
+      <p>
+        开源自用不收钱，装不上、看不懂、拿不准要什么相机 —— 都可以直接问。
+        也接产线部署与定制（收费），但先说清能做到什么、做不到什么。
+      </p>
+    </div>
+
+    <div class="contact-grid">
+      <a class="ct-card ct-main" href="mailto:mckay@mk-service.cn?subject=codeqc%20%E5%92%A8%E8%AF%A2">
+        <div class="ct-k">最快的方式</div>
+        <div class="ct-t">mckay@mk-service.cn</div>
+        <div class="ct-d">写清楚现场情况：拍什么码、什么材质、节拍多快、现在怎么检的。<br>能回就回，回不了也会说为什么。</div>
+      </a>
+
+      <a class="ct-card" href="https://github.com/McKayDai-MKD/codeqc/issues/new">
+        <div class="ct-k">技术问题</div>
+        <div class="ct-t">提一个 Issue</div>
+        <div class="ct-d">装不上、报错、识别不对 —— 走公开渠道，别人也搜得到。</div>
+      </a>
+
+      <a class="ct-card" href="https://github.com/McKayDai-MKD/codeqc/issues/new?template=sample-image.yml&amp;title=%5B%E6%A0%B7%E5%9B%BE%5D+&amp;labels=sample-image">
+        <div class="ct-k">最有用的一件事</div>
+        <div class="ct-t">发一张现场样图</div>
+        <div class="ct-d">别的都是猜。一张真实照片能直接看出这套东西在你那里行不行。</div>
+      </a>
+    </div>
+
+    <div class="contact-note">
+      <b>不接单的情况，先说在前面：</b>
+      需要出 ISO 合规等级报告的（要用验码器，见 <a href="#verifier">验码器那节</a>）、
+      需要替代人工做最终质量判定的、需要保证零漏检的 —— 这些不做，因为做不到。
+    </div>
+  </div>
+</section>
+
 </main>
 <!-- ═══════════ 页脚 ═══════════ -->
 <footer class="ft">
@@ -1669,6 +1761,14 @@
         <ul>
           <li><a href="https://github.com/McKayDai-MKD/codeqc/blob/main/LICENSE">Apache-2.0</a></li>
           <li><a href="https://github.com/McKayDai-MKD/codeqc/blob/main/NOTICE">第三方组件</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>联系</h4>
+        <ul>
+          <li><a href="mailto:mckay@mk-service.cn?subject=codeqc%20%E5%92%A8%E8%AF%A2">mckay@mk-service.cn</a></li>
+          <li><a href="#contact">部署咨询</a></li>
+          <li><a href="https://github.com/McKayDai-MKD/codeqc/issues/new">报问题</a></li>
         </ul>
       </div>
     </div>

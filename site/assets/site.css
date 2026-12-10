@@ -1063,7 +1063,10 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
 
 /* ══ 页脚 ══ */
 .ft { border-top: 1px solid var(--c-line); background: var(--c-void); padding: 40px 0 28px; }
-.ft-in { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 32px; }
+/* 页脚 5 块（品牌 + 文档 / 参与 / 许可 / 联系）。
+   ★ 2026-12-10：加「联系」后没同步列数，第 5 块被挤到第二行最左，
+     孤零零一列 -- 实测抓到。列数必须跟区块数对上。 */
+.ft-in { display: grid; grid-template-columns: 1.5fr repeat(4, 1fr); gap: 28px; }
 .ft-desc { font-size: 12.5px; color: var(--c-faint); margin: 10px 0 0; max-width: 34ch; line-height: 1.75; }
 .ft h4 {
   margin: 0 0 11px; font-family: var(--mono); font-size: 10.5px;
@@ -1097,7 +1100,9 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
   .lf-arrow { display: none; }
   .path-grid { grid-template-columns: 1fr; }
   .meas { grid-template-columns: repeat(2, 1fr); }
+  /* 页脚 5 块在 2 列里会剩 1 块单挂，让品牌块占满一行更整齐 */
   .ft-in { grid-template-columns: 1fr 1fr; gap: 26px; }
+  .ft-in > :first-child { grid-column: 1 / -1; }
 }
 
 @media (max-width: 760px) {
@@ -1255,3 +1260,42 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
 .read-card p { margin: 0; font-size: 12.5px; color: var(--c-dim); line-height: 1.7; }
 
 @media (max-width: 1000px) { .read-grid { grid-template-columns: 1fr; } }
+
+/* ══ 联系 ══ */
+.contact-grid {
+  display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 16px;
+}
+.ct-card {
+  display: block; text-decoration: none;
+  border: 1px solid var(--c-line2); border-radius: 7px;
+  background: var(--c-panel); padding: 18px 20px 20px;
+  transition: border-color .15s, background .15s, transform .15s;
+}
+.ct-card:hover {
+  border-color: var(--c-signal); background: rgba(61, 220, 151, .035);
+  text-decoration: none; transform: translateY(-1px);
+}
+.ct-card.ct-main { border-left: 2px solid var(--c-signal); }
+.ct-k {
+  font-family: var(--mono); font-size: 10px; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--c-faint); margin-bottom: 8px;
+}
+.ct-t {
+  font-family: var(--mono); font-size: 15px; font-weight: 650;
+  color: var(--c-text); margin-bottom: 9px; word-break: break-all;
+}
+.ct-card.ct-main .ct-t { color: var(--c-signal); font-size: 16px; }
+.ct-card:hover .ct-t { color: var(--c-signal); }
+.ct-d { font-size: 12.5px; color: var(--c-dim); line-height: 1.72; }
+
+.contact-note {
+  margin-top: 20px; padding: 14px 18px;
+  border: 1px solid var(--c-line2); border-radius: 6px;
+  background: rgba(255, 140, 66, .03);
+  font-size: 12.5px; color: var(--c-dim); line-height: 1.75;
+}
+.contact-note b { color: var(--c-warn); }
+.contact-note a { color: var(--c-dim); text-decoration: underline; text-underline-offset: 2px; }
+.contact-note a:hover { color: var(--c-signal); }
+
+@media (max-width: 900px) { .contact-grid { grid-template-columns: 1fr; } }
