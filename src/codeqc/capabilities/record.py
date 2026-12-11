@@ -99,6 +99,49 @@ def _shift_of(ts: float) -> str:
     return "夜班"
 
 
+# ★ 「等级键」的识别不能只靠后缀。
+#   barcode_grade 本身就是一个**指标名**（条码可读性），
+#   它天然以 "_grade" 结尾 —— 用 endswith("_grade") 会把整个指标误杀。
+#   实测踩到：2 件 barcode_grade 的样本被当成等级项过滤掉，
+#   表现是"这个维度明明有数据却从不出现在基线里"。
+#
+#   正确做法：等级键一定形如 "<某个已知指标>_grade"。
+#   所以先把已知指标名列出来，判断「去掉 _grade 后是不是已知指标」。
+METRIC_KEYS = {
+    "contrast_pcs", "edge_sharpness", "stroke_continuity", "ink_density",
+    "ocr_confidence", "char_height_cv", "position_offset",
+    "barcode_grade",       # ← 名字里带 grade，但它是指标不是等级
+    "illumination_level",
+}
+
+
+def is_grade_key(k) -> bool:
+    """这个键是不是「某项指标的等级」。
+
+    is_grade_key("contrast_pcs_grade") -> True
+    is_grade_key("barcode_grade")      -> False   ← 它是指标本身
+    """
+    k = str(k)
+    if not k.endswith("_grade"):
+        return False
+    # 去掉后缀后如果是已知指标名，说明这是「那个指标的等级」
+    stem = k[:-len("_grade")]
+    if stem in METRIC_KEYS:
+        return True
+    # 未知指标名（插件带来的自定义指标）也按等级处理，
+    # 但 barcode_grade 这种"指标名本身以 grade 结尾"的情况已经排除了
+    return stem != "" and stem not in METRIC_KEYS and _looks_like_metric(stem)
+
+
+def _looks_like_metric(stem: str) -> bool:
+    """保守判断：未知键一律当普通指标，不当等级。
+
+    ★ 宁可少排除，也不要错杀 —— 错杀一个指标，它会静默消失，
+      而多算一个等级，最多是均值不好看。
+    """
+    return False
+
+
 def _hour_key(ts: float) -> str:
     return time.strftime("%Y-%m-%dT%H", time.localtime(ts))
 
@@ -293,7 +336,7 @@ class Record(BaseCapability):
             if metrics and isinstance(metrics, dict):
                 any_num = False
                 for mk, mv in metrics.items():
-                    if isinstance(mv, (int, float)) and not str(mk).endswith("_grade"):
+                    if isinstance(mv, (int, float)) and not is_grade_key(mk):
                         agg["sum_metrics"][mk] += float(mv)
                         any_num = True
                 if any_num:
@@ -686,6 +729,101 @@ class Record(BaseCapability):
             return []
         return [{"date": d, "total": t or 0, "ng": n or 0}
                 for d, t, n in rows]
+
+    def good_metric_rows(self, limit: int = 500,
+                         hours: int | None = None) -> list[dict]:
+        """取最近一批**良品**的指标。给"一键建基线"用。
+
+        ★ 只取 ok=1。混进不良品会把基线拉低 ——
+          之后真出问题也报不出来，这比没有基线更危险。
+        """
+        where = ["ok = 1", "metrics_json != ''"]
+        args: list[Any] = []
+        if hours:
+            where.append("ts >= ?")
+            args.append(time.time() - int(hours) * 3600)
+        try:
+            rows = self._db.execute(
+                "SELECT metrics_json FROM judge_log WHERE "
+                + " AND ".join(where) +
+                " ORDER BY id DESC LIMIT ?", args + [int(limit)]).fetchall()
+        except Exception:
+            return []
+        out = []
+        for (mj,) in rows:
+            try:
+                m = json.loads(mj)
+            except Exception:
+                continue
+            if m:
+                out.append(m)
+        return out
+
+    def build_baseline(self, path: str, limit: int = 500,
+                       hours: int | None = None,
+                       substrate: str = "print") -> dict:
+        """从历史良品直接建基线并存盘。
+
+        返回 {"ok": bool, "samples": n, "items": {...}, "note": str, "skipped": [...]}
+
+        ★ 几个刻意的取舍：
+        1. **只取良品**（ok=1）。混进不良品会拉低基线，之后真出问题报不出来。
+        2. **少于 5 个样本不给单项基线**（沿用 Baseline.build 的规则）——
+           分位数算不准，给了反而误导。
+        3. **等级项（_grade）不进基线**。等级是 0-4 分档，不是连续量，
+           它的"均值"没有物理意义，该看分布不该看均值。
+        4. 明说**哪些指标因为样本不足被跳过**，而不是假装全都建好了。
+        """
+        from .baseline import Baseline, MetricBaseline
+        import numpy as np
+
+        rows = self.good_metric_rows(limit=limit, hours=hours)
+        skipped: list[str] = []
+        if not rows:
+            return {"ok": False, "samples": 0, "items": {},
+                    "note": "没有良品记录，先跑一段生产再建基线",
+                    "skipped": []}
+
+        keys: dict[str, list[float]] = {}
+        for m in rows:
+            for k, v in m.items():
+                if is_grade_key(k):
+                    continue
+                if isinstance(v, (int, float)):
+                    keys.setdefault(k, []).append(float(v))
+
+        b = Baseline()
+        b.built_at = time.strftime("%Y-%m-%d %H:%M:%S")
+        b.sample_count = len(rows)
+        b.substrate = substrate
+        for k, vals in keys.items():
+            if len(vals) < 5:
+                skipped.append(f"{k}（只有 {len(vals)} 个样本）")
+                continue
+            arr = np.array(vals, dtype=float)
+            b.items[k] = MetricBaseline(
+                key=k,
+                p10=float(np.percentile(arr, 10)),
+                p50=float(np.percentile(arr, 50)),
+                p90=float(np.percentile(arr, 90)),
+                n=len(vals),
+            )
+        if not b.items:
+            msg = "所有指标样本都不足 5 个，建不出基线"
+            if skipped:
+                msg += "：" + "、".join(skipped)
+            return {"ok": False, "samples": len(rows), "items": {},
+                    "note": msg, "skipped": skipped}
+
+        b.save(path)
+        note = f"用 {len(rows)} 件良品建立"
+        if skipped:
+            note += f"；{len(skipped)} 项样本不足已跳过"
+        return {"ok": True, "samples": len(rows),
+                "items": {k: {"p50": v.p50, "p10": v.p10, "p90": v.p90, "n": v.n}
+                          for k, v in b.items.items()},
+                "note": note, "skipped": skipped,
+                "file": str(path), "built_at": b.built_at}
 
     def purge(self) -> dict:
         """删过期明细。保留聚合。启动时和每天调一次。"""

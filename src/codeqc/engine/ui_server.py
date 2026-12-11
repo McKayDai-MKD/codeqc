@@ -184,6 +184,22 @@ class UiState:
         except Exception:
             return []
 
+    def _baseline_path(self) -> Path:
+        """基线文件放在**记录库旁边**。
+
+        ★ 2026-12-11 修：原来用相对路径 ("baseline.json" / "logs/baseline.json")
+          去找，而本仓库有"C 盘工作区是 D 盘目录联接"的历史问题，
+          相对路径容易被解析到意料之外的地方（曾生成过 logs/logs/xx.db）。
+          改成从 record 的实际 db 路径推导 —— 基线跟数据放一起，
+          备份/迁移时只需要搬一个目录。
+        """
+        r = self._record()
+        if r is not None:
+            dbp = getattr(r, "_path", None)
+            if dbp:
+                return Path(dbp).parent / "baseline.json"
+        return Path("logs") / "baseline.json"
+
     def _baseline(self) -> dict:
         """读基线文件。找不到就返回空 —— 前端拿不到就不显示那一列。
 
@@ -192,19 +208,58 @@ class UiState:
         """
         try:
             from ..capabilities.baseline import Baseline
-            # 依次找几个常见位置：工作目录、logs 目录
-            for cand in (Path("baseline.json"), Path("logs/baseline.json")):
-                if cand.exists():
-                    b = Baseline.load(cand)
-                    if b is not None:
-                        return {"found": True, "file": str(cand),
-                                "built_at": b.built_at,
-                                "sample_count": b.sample_count,
-                                "items": {k: {"p50": v.p50, "n": v.n}
-                                          for k, v in b.items.items()}}
-            return {"found": False}
+            cand = self._baseline_path()
+            if cand.exists():
+                b = Baseline.load(cand)
+                if b is not None:
+                    return {"found": True, "file": str(cand),
+                            "built_at": b.built_at,
+                            "sample_count": b.sample_count,
+                            "items": {k: {"p50": v.p50, "p10": v.p10,
+                                          "p90": v.p90, "n": v.n}
+                                      for k, v in b.items.items()}}
+            return {"found": False, "file": str(cand)}
         except Exception as e:
             return {"found": False, "error": str(e)}
+
+    def _build_baseline(self, limit: int, hours: int | None,
+                        confirm: bool) -> dict:
+        """一键建基线。
+
+        ★ 必须显式确认（confirm=true），因为这会**覆盖已有基线**。
+          覆盖之后"漂移告警"的参照物就变了 —— 老的问题会被当成新常态。
+          这是个不该被误触的操作。
+        """
+        r = self._record()
+        if r is None:
+            return {"ok": False, "note": "流程里没有 record 节点，无法建基线"}
+        if not confirm:
+            return {"ok": False, "need_confirm": True,
+                    "note": "会覆盖现有基线，请确认后再执行"}
+
+        cur = self._baseline()
+        # 覆盖前留一份备份 —— 建错了还能退回去
+        backup = ""
+        if cur.get("found"):
+            try:
+                src = Path(cur["file"])
+                if src.exists():
+                    bk = src.with_name(
+                        src.stem + time.strftime("-%Y%m%d-%H%M%S") + src.suffix)
+                    bk.write_bytes(src.read_bytes())
+                    backup = str(bk)
+            except Exception:
+                backup = ""
+
+        try:
+            res = r.build_baseline(str(self._baseline_path()),
+                                   limit=limit, hours=hours)
+        except Exception as e:
+            return {"ok": False, "note": f"建基线失败：{e}"}
+        if backup:
+            res["backup"] = backup
+        res["overwritten"] = bool(cur.get("found"))
+        return res
 
     def _hourly(self, hours: int) -> list:
         r = self._record()
@@ -312,6 +367,33 @@ class UiHandler(BaseHTTPRequestHandler):
             # 详情页要显示"跟基线比差多少"。没有基线文件就返回空，
             # 前端据此隐藏那一列 —— 不能编一个假基线出来。
             return self._json(200, self._baseline())
+        if path == "/api/baseline/preview":
+            # 建之前先看看"会用多少件、涉及哪些指标"，不落盘
+            q = parse_qs(urlparse(self.path).query)
+            n = int(q.get("limit", ["500"])[0])
+            h = q.get("hours", [""])[0]
+            hh = int(h) if h else None
+            r = self.state._record()
+            if r is None:
+                return self._json(200, {"available": False, "note": "没有 record 节点"})
+            rows = r.good_metric_rows(limit=max(5, min(n, 5000)), hours=hh)
+            from ..capabilities.record import is_grade_key
+            keys: dict[str, int] = {}
+            for m in rows:
+                for k, v in m.items():
+                    # ★ 用 is_grade_key 而不是 endswith("_grade")：
+                    #   barcode_grade 是**指标名**，不能被当成等级排除
+                    if is_grade_key(k):
+                        continue
+                    if isinstance(v, (int, float)):
+                        keys[k] = keys.get(k, 0) + 1
+            return self._json(200, {
+                "available": True, "samples": len(rows),
+                "can_build": len(rows) >= 5,
+                "dims": {k: {"n": c, "enough": c >= 5}
+                         for k, c in sorted(keys.items())},
+            })
+
         return self._json(404, {"error": "not found", "path": path})
 
     # ── POST ──────────────────────────────────────
@@ -330,6 +412,15 @@ class UiHandler(BaseHTTPRequestHandler):
         if path == "/api/resume":
             w.resume()
             return self._json(200, {"ok": True, "paused": False})
+        if path == "/api/baseline/build":
+            # 建基线（POST，参数走 body）—— 会覆盖现有基线，须 confirm
+            n = int(body.get("limit", 500) or 500)
+            h = body.get("hours")
+            confirm = body.get("confirm") in (True, 1, "1", "true", "yes")
+            return self._json(200, self.state._build_baseline(
+                limit=max(5, min(n, 5000)),
+                hours=int(h) if h else None,
+                confirm=confirm))
         if path == "/api/reload":
             # 强制重载流程（改完参数用）
             try:

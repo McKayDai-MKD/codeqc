@@ -116,6 +116,17 @@
         <span class="muted" id="metricTrendHint"></span>
       </div>
       <div class="metric-trend" id="metricTrend"></div>
+
+      <!-- ══ 基线 ══ -->
+      <div class="baseline-box" id="baselineBox">
+        <div class="bl-head">
+          <span class="bl-title">基线</span>
+          <span class="muted" id="blStatus">检查中…</span>
+          <div class="spacer"></div>
+          <button class="btn btn-ghost btn-sm" id="btnBlPreview">看看能建什么</button>
+        </div>
+        <div class="bl-body" id="blBody"></div>
+      </div>
     </div>
 
     <!-- ══ 历史记录 ══ -->
@@ -201,6 +212,38 @@
     <div class="modal-foot">
       <span class="muted">数据来自本机记录库，不下云</span>
       <button class="btn btn-ghost" data-close="modalDetail">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ 弹层：建基线确认 ══ -->
+<div class="modal" id="modalBaseline" hidden>
+  <div class="modal-box wide">
+    <div class="modal-title">建立基线</div>
+    <div class="modal-body">
+      <div class="bl-warn">
+        <b>这会改变"合格"的判断标准</b>
+        <p>
+          基线是"这批机器正常时各项指标长什么样"。建好之后，
+          新出现的产品会拿它来比 —— 比基线差得多的地方会被标出来。
+        </p>
+      </div>
+
+      <div class="bl-preview" id="blPreviewBody">加载中…</div>
+
+      <div class="bl-choices">
+        <label class="bl-chk">
+          <input type="checkbox" id="blConfirm">
+          <span>我知道这会覆盖现有基线，且只用<b>良品</b>数据</span>
+        </label>
+      </div>
+
+      <div class="hint" id="blResult" hidden></div>
+    </div>
+    <div class="modal-foot">
+      <span class="muted">数据来自本机记录库，不下云</span>
+      <button class="btn btn-ghost" data-close="modalBaseline">取消</button>
+      <button class="btn btn-primary" id="btnBlBuild" disabled>建立基线</button>
     </div>
   </div>
 </div>

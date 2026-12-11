@@ -200,6 +200,17 @@
   // 免得操作工看到"照明水平"以为它也是判 NG 的理由。
   const EQUIPMENT_METRICS = { illumination_level: true };
 
+  /* 判断一个键是不是「某项指标的等级」。
+     ★ 不能用 k.endsWith('_grade') —— barcode_grade 是**指标名**
+       （条码可读性），它天然以 grade 结尾，会被误杀。
+       正确判据：去掉 _grade 后是一个已知指标名。
+     与后端 record.is_grade_key 保持同一套规则（有测试守着）。 */
+  function isGradeKey(k) {
+    k = String(k);
+    if (k.length <= 6 || k.slice(-6) !== '_grade') return false;
+    return Object.prototype.hasOwnProperty.call(METRIC_NAMES, k.slice(0, -6));
+  }
+
   async function loadBaseline() {
     if (detailBaseline !== null) return detailBaseline;
     try {
@@ -550,6 +561,15 @@
     };
   });
 
+  // ══ 基线 ══
+  $('btnBlPreview').onclick = openBaselinePreview;
+  $('btnBlBuild').onclick = doBuildBaseline;
+  $('blConfirm').onchange = function () {
+    // 没勾确认就不给点 —— 覆盖基线是会影响判定的操作，不能被顺手点掉
+    const ok = this.checked;
+    $('btnBlBuild').disabled = !ok || !$('btnBlBuild').dataset.ready;
+  };
+
   // ══ 历史筛选与翻页 ══
   ['histDate', 'histShift', 'histOnly'].forEach(function (id) {
     const el = $(id);
@@ -656,6 +676,8 @@
         api('/api/metrics-trend?hours=' + curHours),
         loadBaseline()
       ]);
+      // 基线框跟指标同时刷新 —— 两者是一体的（没有基线，指标读不懂）
+      loadBaselineBox();
 
       const hasData = latest && latest.available && latest._n > 0;
       if (!hasData) {
@@ -751,6 +773,150 @@
     }
   }
 
+  /* ══════════════════════════════════════════════════════════
+     基线
+     ──────────────────────────────────────────────────────────
+     没有基线，指标就只是一个数字 —— 判断不了"今天比昨天差"。
+     所以这里做"一键建基线"：拿最近的良品定标。
+
+     ★ 三个必须说清楚的事（都由界面负责讲，不指望用户自己想）：
+       1. 只用良品。混进不良品会把基线拉低，之后**真出问题报不出来**。
+       2. 会覆盖旧基线，且留备份。
+       3. 哪些指标样本不足、被跳过 —— 明说，不假装全建好了。
+     ══════════════════════════════════════════════════════════ */
+
+  async function loadBaselineBox() {
+    const st = $('blStatus');
+    const body = $('blBody');
+    if (!st) return;
+    try {
+      const b = await api('/api/baseline');
+      if (!b.found) {
+        st.textContent = '还没建过';
+        body.innerHTML =
+          '<div class="bl-none">' +
+          '没建基线时，指标只能看"是多少"，判断不了"变好还是变差"。<br>' +
+          '<span class="muted">建议先用一段时间良品，再点「看看能建什么」。</span>' +
+          '</div>';
+        return;
+      }
+      st.textContent = b.built_at + ' · ' + b.sample_count + ' 件';
+      const items = b.items || {};
+      const keys = Object.keys(items);
+      const noBase = Object.keys(METRIC_NAMES).filter(function (k) {
+        return items[k] === undefined && !EQUIPMENT_METRICS[k];
+      });
+      body.innerHTML =
+        '<div class="bl-items">' +
+        keys.map(function (k) {
+          const it = items[k];
+          return '<span class="bl-chip" title="p50 中位数">' +
+            esc(METRIC_NAMES[k] || k) + ' <b>' + it.p50.toFixed(3) + '</b></span>';
+        }).join('') +
+        '</div>' +
+        (noBase.length
+          ? '<div class="bl-missing">这几项没进基线：' +
+            noBase.map(function (k) { return esc(METRIC_NAMES[k] || k); }).join('、') +
+            ' <span class="muted">（良品样本不足 5 个，或从未测到该维度）</span></div>'
+          : '');
+    } catch (e) {
+      st.textContent = '读取失败';
+      body.innerHTML = '<span class="muted">' + esc(e.message) + '</span>';
+    }
+  }
+
+  async function openBaselinePreview() {
+    const box = $('blPreviewBody');
+    $('blResult').hidden = true;
+    $('blConfirm').checked = false;
+    $('btnBlBuild').disabled = true;
+    $('modalBaseline').hidden = false;
+    box.innerHTML = '统计中…';
+    try {
+      const d = await api('/api/baseline/preview?limit=500');
+      if (!d.available) {
+        box.innerHTML = '<span class="muted">' + esc(d.note || '不可用') + '</span>';
+        return;
+      }
+      const dims = d.dims || {};
+      const ks = Object.keys(dims);
+      if (!ks.length) {
+        box.innerHTML =
+          '<div class="bl-warn-inline">' +
+          '最近的良品里<b>没有指标数据</b>。<br>' +
+          '<span class="muted">可能是升级前的旧记录（那时还没存指标），' +
+          '或质量模块未启用。先跑一段新生产再来。</span></div>';
+        return;
+      }
+      const enough = ks.filter(function (k) { return dims[k].enough; });
+      const few = ks.filter(function (k) { return !dims[k].enough; });
+
+      box.innerHTML =
+        '<div class="bl-summary">' +
+          '将用 <b>' + d.samples + '</b> 件良品建立基线' +
+          (d.can_build ? '' : ' <span class="tag-ng">样本不足 5 件，建不出基线</span>') +
+        '</div>' +
+        '<div class="bl-items">' +
+        ks.map(function (k) {
+          const x = dims[k];
+          return '<span class="bl-chip' + (x.enough ? '' : ' weak') + '">' +
+            esc(METRIC_NAMES[k] || k) + ' <b>' + x.n + '</b> 件' +
+            (x.enough ? '' : ' <span class="tag-ng">不足</span>') +
+            '</span>';
+        }).join('') +
+        '</div>' +
+        (few.length
+          ? '<div class="bl-missing">这 ' + few.length + ' 项样本不足 5 件，' +
+            '会被跳过（分位数算不准，给了反而误导）：' +
+            few.map(function (k) { return esc(METRIC_NAMES[k] || k); }).join('、') +
+            '</div>'
+          : '');
+
+      // 能建 = 样本够；但要用户勾了确认才真的能点（见 blConfirm.onchange）
+      const btn = $('btnBlBuild');
+      btn.dataset.ready = d.can_build ? '1' : '';
+      btn.disabled = !(d.can_build && $('blConfirm').checked);
+    } catch (e) {
+      box.innerHTML = '<span class="muted">加载失败：' + esc(e.message) + '</span>';
+    }
+  }
+
+  async function doBuildBaseline() {
+    const btn = $('btnBlBuild');
+    const res = $('blResult');
+    btn.disabled = true;
+    btn.textContent = '建立中…';
+    try {
+      const r = await post('/api/baseline/build', { limit: 500, confirm: true });
+      res.hidden = false;
+      if (!r.ok) {
+        res.className = 'hint warn';
+        res.textContent = '没建成：' + (r.note || '未知原因');
+        return;
+      }
+      res.className = 'hint ok';
+      res.innerHTML = '<b>建好了。</b>' + esc(r.note || '') +
+        (r.overwritten ? '<br><span class="muted">已覆盖旧基线，' +
+          (r.backup ? '备份：' + esc(r.backup) : '未留备份') + '</span>' : '') +
+        (r.skipped && r.skipped.length
+          ? '<br><span class="muted">跳过：' + esc(r.skipped.join('、')) + '</span>'
+          : '');
+      $('blConfirm').checked = false;
+      // ★ 必须清缓存：loadBaseline() 有一次性缓存，
+      //   不清的话建完基线，指标格还显示"无基线可比"（实测踩到）。
+      detailBaseline = null;
+      await loadBaselineBox();
+      await loadMetrics();
+    } catch (e) {
+      res.hidden = false;
+      res.className = 'hint warn';
+      res.textContent = '建立失败：' + e.message;
+    } finally {
+      btn.textContent = '建立基线';
+      btn.disabled = true;
+    }
+  }
+
   /* 迷你折线（内联 SVG，不引图表库）。
      w/h 可按需给，默认给指标卡里用的小尺寸。 */
   function sparkline(vals, cls, w, h) {
@@ -814,8 +980,10 @@
 
       body.innerHTML = detailRows.map(function (r, i) {
         // 指标摘要：只报数量和最差的那一项，展开看详情
+        // ★ 不要用 indexOf('_grade')<0 —— barcode_grade 是指标名，
+        //   会被误排除（实测踩过）。只排除已知指标的 "<key>_grade"。
         const ms = r.metrics || {};
-        const nk = Object.keys(ms).filter(function (k) { return k.indexOf('_grade') < 0; });
+        const nk = Object.keys(ms).filter(function (k) { return !isGradeKey(k); });
         let msum = '<span class="muted">—</span>';
         if (nk.length) {
           msum = nk.length + ' 项';

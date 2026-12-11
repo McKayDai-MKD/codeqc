@@ -576,8 +576,16 @@ tr.row-clickable:hover { background: var(--c-panel-2); }
   border-radius: 5px;
   background: var(--c-panel-2);
 }
-/* 设备项压暗：它不是判 NG 的理由，视觉上要退后 */
-.metric-cell.equip { opacity: .72; background: transparent; }
+/* 设备项要"退后"但必须读得清。
+   ★ 第一版用 opacity:.72，实测在深色背景上字直接糊了 ——
+     退后的手段应该是"少给颜色、少给边框"，不是"整体降透明度"。 */
+.metric-cell.equip {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--c-border);
+}
+.metric-cell.equip .mc-name { color: var(--c-text-mute); }
+.metric-cell.equip .mc-value { font-weight: 550; }
 .mc-name {
   font-size: 11.5px; color: var(--c-text-dim); margin-bottom: 5px;
   display: flex; align-items: center; gap: 5px;
@@ -665,3 +673,57 @@ tr.row-clickable:hover { background: var(--c-panel-2); }
     background-attachment: local;
   }
 }
+
+/* ══ 基线 ══ */
+.baseline-box {
+  margin-top: 18px; padding-top: 14px;
+  border-top: 1px solid var(--c-border);
+}
+.bl-head { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+.bl-title {
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--c-text-mute);
+}
+.bl-none {
+  font-size: 12.5px; color: var(--c-text-dim); line-height: 1.75;
+  padding: 12px 14px; border: 1px dashed var(--c-border); border-radius: 5px;
+}
+.bl-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.bl-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 9px; border-radius: 3px;
+  background: var(--c-panel-2); border: 1px solid var(--c-border);
+  font-size: 11px; color: var(--c-text-dim);
+}
+.bl-chip b { font-family: var(--mono); color: var(--c-text); font-weight: 600; }
+.bl-chip.weak { opacity: .6; }
+.bl-missing {
+  margin-top: 9px; font-size: 11.5px; color: var(--c-warn);
+  line-height: 1.7;
+}
+
+/* 确认弹层 */
+.bl-warn {
+  padding: 12px 15px; border-radius: 5px; margin-bottom: 14px;
+  background: rgba(255, 140, 66, .05);
+  border: 1px solid rgba(255, 140, 66, .25);
+}
+.bl-warn b { color: var(--c-warn); font-size: 13px; }
+.bl-warn p { margin: 6px 0 0; font-size: 12.5px; color: var(--c-text-dim); line-height: 1.72; }
+.bl-preview { margin-bottom: 14px; }
+.bl-summary { font-size: 13px; color: var(--c-text); margin-bottom: 10px; }
+.bl-summary b { color: var(--c-signal); font-family: var(--mono); }
+.bl-warn-inline {
+  padding: 12px 14px; border-radius: 5px; font-size: 12.5px;
+  color: var(--c-text-dim); line-height: 1.75;
+  border: 1px solid var(--c-border); background: var(--c-panel-2);
+}
+.bl-choices { padding-top: 4px; }
+.bl-chk {
+  display: flex; align-items: flex-start; gap: 8px;
+  font-size: 12.5px; color: var(--c-text-dim); line-height: 1.6; cursor: pointer;
+}
+.bl-chk input { margin-top: 2px; accent-color: var(--c-signal); }
+.bl-chk b { color: var(--c-text); }
+.hint.ok { color: var(--c-ok); }
+.hint.warn { color: var(--c-warn); }
