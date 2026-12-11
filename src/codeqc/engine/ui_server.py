@@ -38,6 +38,7 @@ class UiState:
         self.worker = worker
         self.web_dir = Path(web_dir)
         self.record = None      # 由 start_ui_server 注入（如果流程里有 record 节点）
+        self.drift = None       # 漂移监控（基线存在时才会工作）
         self.started_at = time.time()
         self._lock = threading.Lock()
         self._event_log: list[dict] = []      # 最近的判定事件（内存环形，最多 200 条）
@@ -129,6 +130,51 @@ class UiState:
             return s
         except Exception as e:
             return {"available": False, "hint": str(e)}
+
+    def _ensure_drift(self):
+        """惰性创建漂移监控。基线路径跟记录库放一起。"""
+        if self.drift is not None:
+            return self.drift
+        if self._record() is None:
+            return None
+        try:
+            from ..capabilities.drift import DriftMonitor
+            self.drift = DriftMonitor(baseline_path=str(self._baseline_path()))
+        except Exception:
+            return None
+        return self.drift
+
+    def _drift_snapshot(self) -> dict:
+        """当前漂移告警状态。"""
+        self._ensure_drift()
+        if self.drift is None:
+            return {"available": False,
+                    "hint": "没有基线时不做漂移监控（先建基线）",
+                    "active": [], "active_count": 0, "critical_count": 0}
+        try:
+            d = self.drift.snapshot()
+            d["available"] = True
+            return d
+        except Exception as e:
+            return {"available": False, "hint": str(e),
+                    "active": [], "active_count": 0, "critical_count": 0}
+
+    def _drift_check(self, force: bool) -> dict:
+        """手动触发一次漂移判定（调试与"立即检查"按钮用）。"""
+        self._ensure_drift()
+        if self.drift is None or self._record() is None:
+            return {"checked": False, "reason": "no_baseline"}
+        try:
+            return self.drift.check(self._record(), force=force)
+        except Exception as e:
+            return {"checked": False, "reason": f"error: {e}"}
+
+    def _drift_ack(self, key: str) -> dict:
+        self._ensure_drift()
+        if self.drift is None:
+            return {"ok": False, "hint": "没有基线"}
+        ok = self.drift.acknowledge(key)
+        return {"ok": ok}
 
     def _metric_latest(self, hours: int) -> dict:
         r = self._record()
@@ -256,6 +302,16 @@ class UiState:
                                    limit=limit, hours=hours)
         except Exception as e:
             return {"ok": False, "note": f"建基线失败：{e}"}
+        # 建完立刻让漂移监控重新加载 —— 否则要等 mtime 轮询，
+        # 现场会觉得"建了没用"
+        # ★ 用 getattr 而不是 self.drift：漂移监控是惰性创建的，
+        #   而某些构造路径（测试里用 __new__ 绕过 __init__）没有这个属性。
+        #   这里不该因为"还没建过监控"就抛异常把建基线一起拖垮。
+        if getattr(self, "drift", None) is not None:
+            try:
+                self.drift.reload_baseline()
+            except Exception:
+                pass
         if backup:
             res["backup"] = backup
         res["overwritten"] = bool(cur.get("found"))
@@ -348,6 +404,12 @@ class UiHandler(BaseHTTPRequestHandler):
                 shift=q.get("shift", [""])[0],
                 only=q.get("only", [""])[0],
             ))
+        if path == "/api/drift":
+            return self._json(200, self.state._drift_snapshot())
+        if path == "/api/drift/check":
+            q = parse_qs(urlparse(self.path).query)
+            force = q.get("force", ["0"])[0] in ("1", "true")
+            return self._json(200, self.state._drift_check(force))
         if path == "/api/dates":
             q = parse_qs(urlparse(self.path).query)
             d = int(q.get("days", ["14"])[0])
@@ -412,6 +474,8 @@ class UiHandler(BaseHTTPRequestHandler):
         if path == "/api/resume":
             w.resume()
             return self._json(200, {"ok": True, "paused": False})
+        if path == "/api/drift/ack":
+            return self._json(200, self.state._drift_ack(str(body.get("key", ""))))
         if path == "/api/baseline/build":
             # 建基线（POST，参数走 body）—— 会覆盖现有基线，须 confirm
             n = int(body.get("limit", 500) or 500)

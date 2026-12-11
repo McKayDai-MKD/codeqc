@@ -18,8 +18,30 @@
   <div class="pipe" id="pipeName">—</div>
   <div class="spacer"></div>
   <div class="clock" id="clock">--:--</div>
+
+  <!-- 漂移告警徽标：必须常驻顶栏。
+       只放在统计页里，看生产页的人就看不见了 ——
+       而"指标在漂"恰恰是人在盯着产量时最容易漏掉的事。 -->
+  <button class="drift-badge" id="driftBadge" hidden>
+    <span class="db-dot"></span>
+    <span id="driftBadgeText">—</span>
+  </button>
+
   <div class="status" id="status"><span class="dot"></span><span id="statusText">连接中</span></div>
 </header>
+
+<!-- ══ 漂移告警抽屉 ══ -->
+<div class="drift-scrim" id="driftScrim" hidden></div>
+<div class="drift-panel" id="driftPanel" hidden>
+  <div class="dp-head">
+    <span class="dp-title">指标漂移</span>
+    <span class="muted" id="dpSub"></span>
+    <div class="spacer"></div>
+    <button class="btn btn-ghost btn-sm" id="dpCheck">现在查一次</button>
+    <button class="btn btn-ghost btn-sm" id="dpClose">关闭</button>
+  </div>
+  <div class="dp-body" id="dpBody"></div>
+</div>
 
 <!-- ══ 生产页 ══ -->
 <div class="page" id="pageProd">

@@ -33,6 +33,8 @@ def env(tmp_path):
     st = UiState.__new__(UiState)
     st.worker = _FakeWorker()
     st.web_dir = None
+    st.record = None
+    st.drift = None      # 惰性创建，但属性必须在（避免 AttributeError）
     st._record = lambda: r
     return r, st
 

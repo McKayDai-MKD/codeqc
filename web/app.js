@@ -561,6 +561,34 @@
     };
   });
 
+  // ══ 漂移告警 ══
+  function setDriftPanel(open) {
+    $('driftPanel').hidden = !open;
+    $('driftScrim').hidden = !open;
+    if (open) {
+      pollDrift();
+      if (driftCache) renderDriftPanel(driftCache);
+    }
+  }
+  $('driftBadge').onclick = function () {
+    setDriftPanel($('driftPanel').hidden);
+  };
+  $('dpClose').onclick = function () { setDriftPanel(false); };
+  $('driftScrim').onclick = function () { setDriftPanel(false); };
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !$('driftPanel').hidden) setDriftPanel(false);
+  });
+  $('dpCheck').onclick = async function () {
+    this.disabled = true;
+    this.textContent = '检查中…';
+    try {
+      await api('/api/drift/check?force=1');
+      await pollDrift();
+    } catch (_) { /* 忽略 */ }
+    this.textContent = '现在查一次';
+    this.disabled = false;
+  };
+
   // ══ 基线 ══
   $('btnBlPreview').onclick = openBaselinePreview;
   $('btnBlBuild').onclick = doBuildBaseline;
@@ -771,6 +799,109 @@
       empty.hidden = false;
       empty.textContent = '指标加载失败：' + e.message;
     }
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     漂移告警
+     ──────────────────────────────────────────────────────────
+     为什么放顶栏而不是统计页：
+       看生产页的人（操作工）最需要知道"现在这台的指标在往下走"，
+       但他在盯产量，不会主动翻统计页。所以徽标要常驻。
+
+     ★ 徽标只在有告警时出现。没告警时占位是噪音，
+       久了人就不看了 —— 告警系统最常见的退化就是"永远亮着"。
+     ══════════════════════════════════════════════════════════ */
+  let driftCache = null;
+
+  async function pollDrift() {
+    try {
+      const d = await api('/api/drift');
+      driftCache = d;
+      renderDriftBadge(d);
+      if (!$('driftPanel').hidden) renderDriftPanel(d);
+    } catch (_) { /* 网络抖动不弹任何东西，避免干扰产线 */ }
+  }
+
+  function renderDriftBadge(d) {
+    const el = $('driftBadge');
+    if (!d.available || !d.active_count) {
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+    el.classList.toggle('crit', d.critical_count > 0);
+    // ★ 文案必须区分"总共有几条"和"其中几条严重"。
+    //   第一版写成 count + ' 严重'，2 条里只有 1 条严重却显示"2 严重"，
+    //   会让人误判紧急程度。
+    let t = d.active_count + ' 项漂移';
+    if (d.critical_count > 0) t += '（' + d.critical_count + ' 严重）';
+    $('driftBadgeText').textContent = t;
+  }
+
+  function renderDriftPanel(d) {
+    const body = $('dpBody');
+    $('dpSub').textContent = d.has_baseline
+      ? '基线 ' + d.baseline_at + ' · ' + d.baseline_samples + ' 件'
+      : '还没建基线';
+
+    if (!d.has_baseline) {
+      body.innerHTML =
+        '<div class="dp-empty">' +
+        '没有基线，所以不做漂移判断 —— 没有参照物就没法说"漂了"。<br>' +
+        '<span class="muted">到「统计 → 指标态势 → 基线」建一个。</span></div>';
+      return;
+    }
+
+    const act = d.active || [];
+    if (!act.length) {
+      const checked = d.last_check
+        ? '上次检查：' + fmtAgo(d.last_check) + '，一切正常'
+        : '还没到该检查的时候（攒够 ' + (d.min_samples || 20) + ' 件才判一次）';
+      body.innerHTML = '<div class="dp-empty dp-ok">' + esc(checked) + '</div>';
+      return;
+    }
+
+    body.innerHTML = act.map(function (a) {
+      const crit = a.severity === 'critical';
+      const dur = a.duration_sec
+        ? Math.round(a.duration_sec / 60) + ' 分钟'
+        : '刚开始';
+      return '<div class="dp-item ' + (crit ? 'crit' : 'warn') + '">' +
+        '<div class="dp-item-head">' +
+          '<span class="dp-sev">' + (crit ? '严重' : '注意') + '</span>' +
+          '<span class="dp-item-title">' + esc(a.title) + '</span>' +
+          '<span class="dp-item-meta">持续 ' + dur +
+            (a.count > 1 ? ' · ' + a.count + ' 次' : '') + '</span>' +
+        '</div>' +
+        (a.detail ? '<div class="dp-item-detail">' + esc(a.detail) + '</div>' : '') +
+        (a.hint ? '<div class="dp-item-hint">先查：' + esc(a.hint) + '</div>' : '') +
+        '<div class="dp-item-foot">' +
+          '<button class="btn btn-ghost btn-sm" data-ack="' + esc(a.key) + '">我看到了</button>' +
+        '</div>' +
+        '</div>';
+    }).join('');
+
+    // 绑定"我看到了"
+    body.querySelectorAll('[data-ack]').forEach(function (btn) {
+      btn.onclick = async function () {
+        const key = btn.dataset.ack;
+        btn.disabled = true;
+        try {
+          await post('/api/drift/ack', { key: key });
+          btn.textContent = '已记录';
+          pollDrift();
+        } catch (e) {
+          btn.textContent = '失败';
+        }
+      };
+    });
+  }
+
+  function fmtAgo(ts) {
+    const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+    if (s < 60) return s + ' 秒前';
+    if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
+    return Math.floor(s / 3600) + ' 小时前';
   }
 
   /* ══════════════════════════════════════════════════════════
@@ -1064,6 +1195,12 @@
     // CSV 由后端生成，这里直接开新窗口下载
     window.open('/api/export', '_blank');
   };
+
+  /* 漂移告警轮询。
+     ★ 60 秒一次：更密没意义（漂移是趋势，不是事件），
+       更疏会让"出问题到看见"的间隔太长。 */
+  pollDrift();
+  setInterval(pollDrift, 60000);
 
   // 键盘快捷键（工程师调试用）：空格暂停/继续
   document.addEventListener('keydown', function (e) {

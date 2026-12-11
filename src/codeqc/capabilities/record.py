@@ -621,6 +621,61 @@ class Record(BaseCapability):
         ordered = [k for k in prefer if k in dims] + sorted(dims - set(prefer))
         return {"dimensions": ordered, "series": series}
 
+    def count_since(self, since_ts: float) -> int:
+        """从某时刻起写了多少条。给漂移监控判断"攒够样本没有"用。
+
+        ★ 必须查明细表按 ts 精确计数，不能查小时聚合表。
+          聚合表的粒度是"小时"：传当前时刻进去，会把**整个小时**都算上，
+          于是「刚判完、没有新数据」也会返回 100+，
+          节流完全失效 —— 每一帧都全量判一次（实测踩到）。
+        """
+        try:
+            r = self._db.execute(
+                "SELECT COUNT(*) FROM judge_log WHERE ts >= ?",
+                (float(since_ts),)).fetchone()
+            return int((r[0] if r else 0) or 0)
+        except Exception:
+            return 0
+
+    def metric_recent_n(self, n: int = 50) -> dict:
+        """最近 N 件的指标均值。给漂移监控的"短窗"用。
+
+        ★ 为什么不能只用 metric_latest(hours)：
+          它按**小时**聚合，粒度最细就是 1 小时。
+          而"光源刚坏"这类突变，1 小时内可能只做了 30 件 ——
+          拿一小时的均值去比，突变被前面正常样本稀释一半，报不出来。
+          按件数取最近 N 件，才能真正反映"现在这一批"。
+        """
+        try:
+            rows = self._db.execute(
+                "SELECT metrics_json FROM judge_log "
+                "WHERE metrics_json != '' ORDER BY id DESC LIMIT ?",
+                (int(n),)).fetchall()
+        except Exception:
+            return {}
+        acc: dict[str, float] = {}
+        cnt = 0
+        for (mj,) in rows:
+            try:
+                m = json.loads(mj)
+            except Exception:
+                continue
+            if not m:
+                continue
+            got = False
+            for k, v in m.items():
+                if is_grade_key(k) or not isinstance(v, (int, float)):
+                    continue
+                acc[k] = acc.get(k, 0.0) + float(v)
+                got = True
+            if got:
+                cnt += 1
+        if cnt <= 0 or not acc:
+            return {}
+        out = {k: round(v / cnt, 4) for k, v in acc.items()}
+        out["_n"] = cnt
+        return out
+
     def metric_latest(self, hours: int = 8) -> dict:
         """最近一段时间各指标的均值 + 样本数。给"指标态势卡"用。"""
         since = time.time() - int(hours) * 3600

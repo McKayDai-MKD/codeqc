@@ -727,3 +727,108 @@ tr.row-clickable:hover { background: var(--c-panel-2); }
 .bl-chk b { color: var(--c-text); }
 .hint.ok { color: var(--c-ok); }
 .hint.warn { color: var(--c-warn); }
+
+/* ══════════════════════════════════════════════════════════
+   漂移告警
+   ──────────────────────────────────────────────────────────
+   ★ 徽标只在有告警时出现。没告警还占着位置，人就学会无视它 ——
+     "永远亮着的灯"等于没有灯。
+   ══════════════════════════════════════════════════════════ */
+.drift-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 11px; margin-right: 10px;
+  border-radius: 4px; cursor: pointer;
+  background: rgba(255, 180, 60, .10);
+  border: 1px solid rgba(255, 180, 60, .38);
+  color: var(--c-warn); font: inherit; font-size: 12px; font-weight: 600;
+  transition: background .14s, border-color .14s;
+}
+.drift-badge:hover { background: rgba(255, 180, 60, .18); border-color: rgba(255,180,60,.6); }
+.drift-badge.crit {
+  background: rgba(255, 80, 80, .12);
+  border-color: rgba(255, 80, 80, .45);
+  color: var(--c-ng);
+}
+.db-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor;
+  animation: dbPulse 2s ease-in-out infinite;
+}
+@keyframes dbPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .db-dot { animation: none; }
+}
+
+/* 抽屉 */
+.drift-panel {
+  position: fixed; top: 56px; right: 16px; z-index: 60;
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 80px);
+  display: flex; flex-direction: column;
+  /* ★ 必须是不透明背景。第一版用 var(--c-panel)，它在深色主题下
+     带透明度 → 抽屉后面的 NG 大红块透上来，两条告警的正文读不清。 */
+  background: #12181f;
+  border: 1px solid var(--c-border);
+  border-radius: 7px;
+  box-shadow: 0 20px 56px rgba(0, 0, 0, .72);
+}
+.dp-head {
+  display: flex; align-items: center; gap: 9px;
+  padding: 12px 14px; border-bottom: 1px solid var(--c-border);
+  flex-wrap: wrap;
+}
+.dp-title {
+  font-size: 13px; font-weight: 650; color: var(--c-text);
+}
+.dp-body { padding: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; }
+
+.dp-empty {
+  padding: 16px 14px; font-size: 12.5px; color: var(--c-text-dim);
+  line-height: 1.75; text-align: center;
+}
+.dp-empty.dp-ok { color: var(--c-ok); }
+
+.dp-item {
+  padding: 12px 14px; border-radius: 5px;
+  border: 1px solid var(--c-border);
+  background: var(--c-panel-2);
+  border-left-width: 3px;
+}
+.dp-item.warn { border-left-color: var(--c-warn); }
+.dp-item.crit { border-left-color: var(--c-ng); background: rgba(255,80,80,.04); }
+.dp-item-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.dp-sev {
+  font-size: 10px; font-weight: 700; letter-spacing: .04em;
+  padding: 1px 5px; border-radius: 2px;
+}
+.dp-item.warn .dp-sev { background: rgba(255,180,60,.16); color: var(--c-warn); }
+.dp-item.crit .dp-sev { background: rgba(255,80,80,.18); color: var(--c-ng); }
+.dp-item-title { font-size: 13px; font-weight: 600; color: var(--c-text); }
+.dp-item-meta { font-size: 10.5px; color: var(--c-text-mute); font-family: var(--mono); margin-left: auto; }
+.dp-item-detail {
+  margin-top: 7px; font-size: 12px; color: var(--c-text-dim);
+  font-family: var(--mono); line-height: 1.6;
+}
+.dp-item-hint {
+  margin-top: 7px; font-size: 12px; color: var(--c-text-dim);
+  line-height: 1.65; padding-left: 9px; border-left: 2px solid var(--c-border);
+}
+.dp-item-foot { margin-top: 9px; display: flex; justify-content: flex-end; }
+
+@media (max-width: 640px) {
+  .drift-panel { right: 8px; left: 8px; width: auto; top: 52px; }
+  .drift-badge { margin-right: 4px; font-size: 11px; padding: 0 8px; }
+}
+
+/* 抽屉的遮罩层。
+   ★ 为什么要遮罩：抽屉是固定右上角的，背后的 NG 大红块亮度极高，
+     不遮的话两条告警的灰字基本读不清（实测截图确认）。
+     但遮罩只压到 .42 —— 操作工仍要看得到背后是 NG 还是 OK，
+     这不是全屏模态，是"边看结果边读告警"。 */
+.drift-scrim {
+  position: fixed; inset: 0; z-index: 55;
+  background: rgba(4, 7, 10, .42);
+}
