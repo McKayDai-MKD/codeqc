@@ -100,19 +100,71 @@
       </div>
     </div>
 
-    <div class="card">
+    <!-- ══ 指标态势（八维） ══ -->
+    <div class="card" id="cardMetrics">
       <div class="card-title">
-        明细记录
-        <label class="chk"><input type="checkbox" id="chkNgOnly"> 只看不合格</label>
+        指标态势
+        <span class="muted" id="metricRangeHint"></span>
       </div>
+
+      <div class="metric-empty" id="metricEmpty" hidden></div>
+
+      <div class="metric-grid" id="metricGrid"></div>
+
+      <div class="metric-trend-head">
+        走势（每小时均值）
+        <span class="muted" id="metricTrendHint"></span>
+      </div>
+      <div class="metric-trend" id="metricTrend"></div>
+    </div>
+
+    <!-- ══ 历史记录 ══ -->
+    <div class="card" id="cardHistory">
+      <div class="card-title">
+        检查历史
+        <span class="muted" id="histCountHint"></span>
+      </div>
+
+      <div class="hist-filters">
+        <label class="hf">
+          <span>日期</span>
+          <select id="histDate"><option value="">全部</option></select>
+        </label>
+        <label class="hf">
+          <span>班次</span>
+          <select id="histShift">
+            <option value="">全部</option>
+            <option value="白班">白班</option>
+            <option value="中班">中班</option>
+            <option value="夜班">夜班</option>
+          </select>
+        </label>
+        <label class="hf">
+          <span>结果</span>
+          <select id="histOnly">
+            <option value="">全部</option>
+            <option value="ng">只看不合格</option>
+            <option value="ok">只看合格</option>
+          </select>
+        </label>
+        <div class="spacer"></div>
+        <button class="btn btn-ghost btn-sm" id="btnHistRefresh">刷新</button>
+      </div>
+
       <div class="table-wrap">
         <table class="tbl">
           <thead><tr>
             <th>时间</th><th>班次</th><th>判定</th><th>原因</th>
-            <th>耗时</th><th>识别文本</th>
+            <th>耗时</th><th>识别文本</th><th>指标</th>
           </tr></thead>
-          <tbody id="tblBody"></tbody>
+          <tbody id="histBody"></tbody>
         </table>
+      </div>
+
+      <div class="hist-pager" id="histPager" hidden>
+        <button class="btn btn-ghost btn-sm" id="histPrev">上一页</button>
+        <span class="muted" id="histPageInfo"></span>
+        <button class="btn btn-ghost btn-sm" id="histNext">下一页</button>
       </div>
     </div>
   </div>

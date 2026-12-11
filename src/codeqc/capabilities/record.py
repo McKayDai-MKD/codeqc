@@ -69,6 +69,12 @@ CREATE TABLE IF NOT EXISTS stat_hourly (
     ng_reasons  TEXT NOT NULL DEFAULT '{}', -- JSON: {"date": 3, "batch": 1}
     sum_ms      INTEGER NOT NULL DEFAULT 0,
     max_ms      INTEGER NOT NULL DEFAULT 0,
+    -- ★ 2026-12-11 新增：指标小时聚合
+    --   sum_metrics 存各指标的小时累加和，n_metrics 存有效样本数。
+    --   均值 = sum / n。不直接存均值，因为均值不可再累加 ——
+    --   跨小时汇总时把各小时均值再平均会算错（样本数不等时偏差很大）。
+    sum_metrics TEXT NOT NULL DEFAULT '{}', -- JSON: {"contrast_pcs": 41.5, ...}
+    n_metrics   INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (hour, shift, recipe)
 );
 
@@ -263,6 +269,8 @@ class Record(BaseCapability):
             agg = self._buf_hourly.setdefault(hk, {
                 "total": 0, "ok": 0, "ng": 0, "reasons": defaultdict(int),
                 "sum_ms": 0, "max_ms": 0,
+                # 指标累加器：sum 存累加和，用来算可再汇总的均值
+                "sum_metrics": defaultdict(float), "n_metrics": 0,
             })
             agg["total"] += 1
             if ok:
@@ -277,6 +285,19 @@ class Record(BaseCapability):
                     agg["reasons"][head or "其他"] += 1
             agg["sum_ms"] += elapsed
             agg["max_ms"] = max(agg["max_ms"], elapsed)
+
+            # ★ 指标累加（2026-12-11）
+            #   只累加数值型、且排除 <key>_grade —— 等级是 0-4 的分档，
+            #   它不该参与"均值"（2 和 4 平均成 3 是 A，但真实含义是"两件都过线"）。
+            #   等级要看分布，不是均值。
+            if metrics and isinstance(metrics, dict):
+                any_num = False
+                for mk, mv in metrics.items():
+                    if isinstance(mv, (int, float)) and not str(mk).endswith("_grade"):
+                        agg["sum_metrics"][mk] += float(mv)
+                        any_num = True
+                if any_num:
+                    agg["n_metrics"] += 1
 
             should = (len(self._buf) >= int(p["batch_size"]) or
                       (now - self._last_flush) * 1000 >= int(p["flush_ms"]))
@@ -300,6 +321,10 @@ class Record(BaseCapability):
         want = {
             "judge_log": [
                 ("metrics_json", "TEXT NOT NULL DEFAULT ''"),
+            ],
+            "stat_hourly": [
+                ("sum_metrics", "TEXT NOT NULL DEFAULT '{}'"),
+                ("n_metrics", "INTEGER NOT NULL DEFAULT 0"),
             ],
         }
         for table, cols in want.items():
@@ -341,7 +366,7 @@ class Record(BaseCapability):
                 #   实测 10 件 NG 只记到 5 件（batch_size=5，flushed 两次）。
                 #   这种错很难发现：总数对，只有原因分布少。
                 old = self._db.execute(
-                    "SELECT ng_reasons FROM stat_hourly "
+                    "SELECT ng_reasons,sum_metrics,n_metrics FROM stat_hourly "
                     "WHERE hour=? AND shift=? AND recipe=?",
                     (hour, shift, recipe)).fetchone()
                 merged: dict = {}
@@ -353,17 +378,39 @@ class Record(BaseCapability):
                 for k, v in a["reasons"].items():
                     merged[k] = merged.get(k, 0) + int(v)
 
+                # 指标同样读-改-写累加（JSON 里的键 SQLite 的 UPSERT 加不了）
+                # ★ old 可能是 None（这一小时第一次写），必须先判空再取下标 ——
+                #   写成 len(old) 会抛 TypeError，而 flush 的 except 会把它吞掉，
+                #   表现是"数量记上了、指标一条没有"，很难查。
+                if old is not None and len(old) > 1:
+                    merged_m: dict = {}
+                    if old[1]:
+                        try:
+                            merged_m = json.loads(old[1])
+                        except Exception:
+                            merged_m = {}
+                    old_n = int(old[2] or 0)
+                else:
+                    merged_m, old_n = {}, 0
+                for mk, mv in a["sum_metrics"].items():
+                    merged_m[mk] = round(float(merged_m.get(mk, 0)) + float(mv), 4)
+
                 self._db.execute(
                     "INSERT INTO stat_hourly (hour,shift,recipe,total,ok,ng,"
-                    "ng_reasons,sum_ms,max_ms) VALUES (?,?,?,?,?,?,?,?,?) "
+                    "ng_reasons,sum_ms,max_ms,sum_metrics,n_metrics) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?) "
                     "ON CONFLICT(hour,shift,recipe) DO UPDATE SET "
                     "total=total+excluded.total, ok=ok+excluded.ok, "
                     "ng=ng+excluded.ng, sum_ms=sum_ms+excluded.sum_ms, "
                     "max_ms=MAX(max_ms, excluded.max_ms), "
-                    "ng_reasons=excluded.ng_reasons",
+                    "ng_reasons=excluded.ng_reasons, "
+                    "sum_metrics=excluded.sum_metrics, "
+                    "n_metrics=excluded.n_metrics",
                     (hour, shift, recipe, a["total"], a["ok"], a["ng"],
                      json.dumps(merged, ensure_ascii=False),
-                     a["sum_ms"], a["max_ms"]))
+                     a["sum_ms"], a["max_ms"],
+                     json.dumps(merged_m, ensure_ascii=False),
+                     old_n + a["n_metrics"]))
             self._db.commit()
             self._written += len(self._buf)
             self._buf.clear()
@@ -473,6 +520,172 @@ class Record(BaseCapability):
                 "avg_ms": round((s or 0) / t, 1) if t else 0.0,
             })
         return out
+
+    def metric_trend(self, hours: int = 24) -> dict:
+        """指标随时间的走势。
+
+        返回 { "dimensions": [...], "series": [ {hour, n, <指标>: 均值, ...} ] }
+
+        ★ 均值用「累加和 / 样本数」算，不是把各小时均值再平均 ——
+          后者在样本数不等时会偏（上午 10 件、下午 500 件，
+          简单平均会让 10 件那小时的影响力被放大 50 倍）。
+        """
+        self.flush()
+        since = time.time() - int(hours) * 3600
+        key = _hour_key(since)
+        try:
+            # ★ 不能用 SUM(sum_metrics) —— JSON 文本 SUM 恒为 0。
+            #   按 (hour, shift, recipe) 取原始行，在 Python 里按小时合并。
+            rows = self._db.execute(
+                "SELECT hour,sum_metrics,n_metrics "
+                "FROM stat_hourly WHERE hour >= ? ORDER BY hour",
+                (key,)).fetchall()
+        except Exception:
+            return {"dimensions": [], "series": []}
+
+        # 按小时合并（同一小时可能有多个班次/配方行）
+        byhour: dict[str, dict] = {}
+        dims: set[str] = set()
+        for hour, sm, nm in rows:
+            bucket = byhour.setdefault(hour, {"sum": {}, "n": 0})
+            nn = int(nm or 0)
+            if not sm or nn <= 0:
+                continue
+            try:
+                sums = json.loads(sm)
+            except Exception:
+                continue
+            for k, v in sums.items():
+                bucket["sum"][k] = bucket["sum"].get(k, 0.0) + float(v)
+            bucket["n"] += nn
+
+        series = []
+        for hour in sorted(byhour):
+            b = byhour[hour]
+            n = b["n"]
+            m: dict = {}
+            if n > 0:
+                for k, v in b["sum"].items():
+                    m[k] = round(v / n, 4)
+                    dims.add(k)
+            series.append({"hour": hour, "n": n, "metrics": m})
+
+        # 维度顺序按"常见阅读顺序"排，不是字母序 ——
+        # 操作工关心对比度/锐度这类"直接决定判 NG"的，照明这类设备项放后面
+        prefer = ["contrast_pcs", "edge_sharpness", "stroke_continuity",
+                  "ink_density", "ocr_confidence", "char_height_cv",
+                  "barcode_grade", "position_offset", "illumination_level"]
+        ordered = [k for k in prefer if k in dims] + sorted(dims - set(prefer))
+        return {"dimensions": ordered, "series": series}
+
+    def metric_latest(self, hours: int = 8) -> dict:
+        """最近一段时间各指标的均值 + 样本数。给"指标态势卡"用。"""
+        since = time.time() - int(hours) * 3600
+        try:
+            rows = self._db.execute(
+                "SELECT sum_metrics,n_metrics,total,ng FROM stat_hourly "
+                "WHERE hour >= ?", (_hour_key(since),)).fetchall()
+        except Exception:
+            return {}
+        if not rows:
+            return {}
+
+        # ★ 不能写 SUM(sum_metrics)：那是 JSON 文本，SQLite 的 SUM 对字符串
+        #   一律当 0 —— 实测返回 0.0，指标全丢且不报错。
+        #   必须逐行取出 JSON，在 Python 里累加。
+        acc: dict[str, float] = {}
+        n = total = ng = 0
+        for sm, nm, t, g in rows:
+            total += int(t or 0)
+            ng += int(g or 0)
+            nn = int(nm or 0)
+            if not sm or nn <= 0:
+                continue
+            try:
+                sums = json.loads(sm)
+            except Exception:
+                continue
+            for k, v in sums.items():
+                acc[k] = acc.get(k, 0.0) + float(v)
+            n += nn
+        if n <= 0 or not acc:
+            return {}
+        out = {k: round(v / n, 4) for k, v in acc.items()}
+        out["_n"] = n
+        out["_total"] = total
+        out["_ng"] = ng
+        return out
+
+    def history(self, limit: int = 50, offset: int = 0,
+                date: str = "", shift: str = "", only: str = "") -> dict:
+        """历史记录分页查询。
+
+        参数：
+          date  —— "2026-12-11"（按天筛，留空=不限）
+          shift —— 班次名（留空=不限）
+          only  —— "ng" / "ok" / ""（不限）
+
+        ★ 为什么不用 OFFSET 深翻：明细表最多留 7 天（retain_days），
+          按 1 件/秒算约 60 万行，OFFSET 10 万之后就明显慢了。
+          这里 limit 上限 200、且按 id 倒序，实际翻不了那么深 ——
+          真要全量导出走 /api/export。
+        """
+        self.flush()
+        where, args = [], []
+        if date:
+            # ts_text 是 "YYYY-MM-DD HH:MM:SS"，用前缀匹配能走索引吗？
+            # 走不了，但明细表最多 7 天，全表扫也够快；不额外加索引避免写放大。
+            where.append("ts_text LIKE ?")
+            args.append(date + "%")
+        if shift:
+            where.append("shift = ?")
+            args.append(shift)
+        if only == "ng":
+            where.append("ok = 0")
+        elif only == "ok":
+            where.append("ok = 1")
+        w = (" WHERE " + " AND ".join(where)) if where else ""
+
+        try:
+            total = self._db.execute(
+                f"SELECT COUNT(*) FROM judge_log{w}", args).fetchone()[0]
+            rows = self._db.execute(
+                "SELECT id,ts_text,shift,recipe,ok,reason,ng_fields,elapsed_ms,"
+                f"text_head,metrics_json FROM judge_log{w} "
+                "ORDER BY id DESC LIMIT ? OFFSET ?",
+                args + [int(limit), int(offset)]).fetchall()
+        except Exception as e:
+            return {"total": 0, "rows": [], "error": str(e)}
+
+        out = []
+        for r in rows:
+            metrics = {}
+            if r[9]:
+                try:
+                    metrics = json.loads(r[9])
+                except Exception:
+                    metrics = {}
+            out.append({
+                "id": r[0], "ts": r[1], "shift": r[2], "recipe": r[3],
+                "ok": bool(r[4]), "reason": r[5],
+                "ng_fields": [x for x in (r[6] or "").split(",") if x],
+                "ms": r[7], "text": r[8], "metrics": metrics,
+            })
+        return {"total": int(total or 0), "rows": out,
+                "limit": int(limit), "offset": int(offset)}
+
+    def available_dates(self, days: int = 14) -> list[dict]:
+        """有记录的日子 + 每天的件数与 NG 数。给历史页的日期选择器用。"""
+        try:
+            rows = self._db.execute(
+                "SELECT substr(ts_text,1,10) AS d, COUNT(*), "
+                "SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END) "
+                "FROM judge_log GROUP BY d ORDER BY d DESC LIMIT ?",
+                (int(days),)).fetchall()
+        except Exception:
+            return []
+        return [{"date": d, "total": t or 0, "ng": n or 0}
+                for d, t, n in rows]
 
     def purge(self) -> dict:
         """删过期明细。保留聚合。启动时和每天调一次。"""

@@ -532,7 +532,9 @@
       curPage = btn.dataset.page;
       $('pageProd').hidden = curPage !== 'prod';
       $('pageStats').hidden = curPage !== 'stats';
-      if (curPage === 'stats') loadStats();
+      if (curPage === 'stats') {
+        loadDates().then(function () { loadStats(); });
+      }
     };
   });
 
@@ -548,7 +550,20 @@
     };
   });
 
-  $('chkNgOnly').onchange = function () { loadStats(); };
+  // ══ 历史筛选与翻页 ══
+  ['histDate', 'histShift', 'histOnly'].forEach(function (id) {
+    const el = $(id);
+    if (el) el.onchange = function () { loadHistory(true); };
+  });
+  $('btnHistRefresh').onclick = function () {
+    loadDates().then(function () { loadHistory(true); });
+  };
+  $('histPrev').onclick = function () {
+    if (histPage > 0) { histPage--; loadHistory(false); }
+  };
+  $('histNext').onclick = function () {
+    if ((histPage + 1) * HIST_SIZE < histTotal) { histPage++; loadHistory(false); }
+  };
 
   // ══ 判定详情：两个入口都要有 ══
   // ① 统计页明细表点行（工程师/班组长查历史）
@@ -567,14 +582,14 @@
 
   async function loadStats() {
     try {
-      const sum = await api('/api/summary');
+      // ★ KPI 要跟着时间范围走。原来这里没带 hours，
+      //   切 24h/3天/7天 时 KPI 卡片纹丝不动，看起来像"只有当下的数据"。
+      const sum = await api('/api/summary?hours=' + curHours);
       if (!sum.available) {
         $('kTotal').textContent = '—';
         $('chartHint').textContent = sum.hint || '统计数据不可用';
         $('reasonList').innerHTML =
           '<div class="muted">' + esc(sum.hint || '流程里没有 record 节点') + '</div>';
-        $('tblBody').innerHTML =
-          '<tr><td colspan="6" class="muted">无数据</td></tr>';
         return;
       }
       $('kTotal').textContent = fmtNum(sum.total);
@@ -607,28 +622,249 @@
       const h = await api('/api/hourly?hours=' + curHours);
       renderChart(h.hours || []);
 
-      // 明细
-      const rq = await api('/api/recent?limit=200&ng=' + ($('chkNgOnly').checked ? 1 : 0));
-      const rows = rq.rows || [];
-      if (!rows.length) {
-        $('tblBody').innerHTML = '<tr><td colspan="6" class="muted">暂无记录</td></tr>';
-      } else {
-        detailRows = rows;
-        $('tblBody').innerHTML = rows.map(function (r, i) {
-          return '<tr class="row-clickable" data-idx="' + i + '">' +
-            '<td class="mono">' + esc((r.ts || '').slice(11)) + '</td>' +
-            '<td>' + esc(r.shift || '') + '</td>' +
-            '<td class="' + (r.ok ? 'tag-ok' : 'tag-ng') + '">' +
-              (r.ok ? 'OK' : 'NG') + '</td>' +
-            '<td>' + esc(r.reason || '') + '</td>' +
-            '<td class="mono">' + (r.ms || 0) + 'ms</td>' +
-            '<td class="mono">' + esc(r.text || '') + '</td>' +
-            '</tr>';
-        }).join('');
-      }
+      // 指标态势 + 历史（并行拉，省一轮等待）
+      await Promise.all([loadMetrics(), loadHistory(true)]);
     } catch (e) {
       $('chartHint').textContent = '加载失败：' + e.message;
     }
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     指标态势
+     ──────────────────────────────────────────────────────────
+     为什么不能只摆 8 个数字：
+       "对比度 0.75" 本身没有意义 —— 操作工不知道 0.75 是好是坏。
+     每个指标必须带三样东西才能被读懂：
+       ① 当前均值
+       ② 参照（基线 p50，没有基线就显示空，绝不编）
+       ③ 方向（比基线差还是好，差多少）
+
+     ★ 设备项（照明水平）单独标出来并压暗 ——
+       它不是判 NG 的理由，混在质量项里会误导人。
+     ══════════════════════════════════════════════════════════ */
+
+  // METRIC_NAMES / EQUIPMENT_METRICS 见上方详情页定义
+
+  async function loadMetrics() {
+    const grid = $('metricGrid');
+    const empty = $('metricEmpty');
+    if (!grid) return;
+    try {
+      // 最近 1 小时的"当前值"+ 本次区间的走势
+      const [latest, trend, base] = await Promise.all([
+        api('/api/metrics-latest?hours=1'),
+        api('/api/metrics-trend?hours=' + curHours),
+        loadBaseline()
+      ]);
+
+      const hasData = latest && latest.available && latest._n > 0;
+      if (!hasData) {
+        grid.innerHTML = '';
+        empty.hidden = false;
+        empty.innerHTML = '这段时间没有指标数据。<br>' +
+          '<span class="muted">可能是升级前的旧记录（那时还没存指标），' +
+          '或质量模块未启用。</span>';
+        $('metricTrend').innerHTML = '';
+        $('metricRangeHint').textContent = '';
+        $('metricTrendHint').textContent = '';
+        return;
+      }
+      empty.hidden = true;
+
+      $('metricRangeHint').textContent = '近 1 小时 ' + latest._n + ' 件';
+
+      // 维度顺序：先质量项（按后端给的顺序），设备项沉底
+      const dims = (trend.dimensions && trend.dimensions.length
+        ? trend.dimensions
+        : Object.keys(latest).filter(function (k) { return k[0] !== '_'; }))
+        .filter(function (k) { return typeof latest[k] === 'number'; });
+
+      dims.sort(function (a, b) {
+        const ea = EQUIPMENT_METRICS[a] ? 1 : 0;
+        const eb = EQUIPMENT_METRICS[b] ? 1 : 0;
+        return ea - eb;
+      });
+
+      grid.innerHTML = dims.map(function (k) {
+        const v = latest[k];
+        const equip = EQUIPMENT_METRICS[k];
+        const name = METRIC_NAMES[k] || k;
+
+        // 与基线比
+        let delta = null, cls = '';
+        const b = (base && base.items && base.items[k]) ? base.items[k] : null;
+        if (b && typeof b.p50 === 'number' && Math.abs(b.p50) > 1e-9) {
+          delta = (v - b.p50) / Math.abs(b.p50);
+          const tol = DRIFT_TOL[k] || 0.20;
+          const ad = Math.abs(delta);
+          cls = ad > tol * 2 ? 'bad' : ad > tol ? 'warn' : 'good';
+        } else {
+          // ★ 没有基线时不能给任何颜色（含 good）。
+          //   实测踩到：无基线的 3 项显示成绿色，
+          //   看的人会以为"这三项合格"，其实是我们根本不知道它合不合格。
+          //   给一个中性样式，并让下面的"无基线可比"字样说清楚。
+          cls = 'nobase';
+        }
+
+        // 迷你走势：把该维度在各小时的均值画成小柱
+        const pts = (trend.series || [])
+          .map(function (x) { return x.metrics && x.metrics[k]; })
+          .filter(function (x) { return typeof x === 'number'; });
+        const spark = sparkline(pts, cls);
+
+        return '<div class="metric-cell' + (equip ? ' equip' : '') + '">' +
+          '<div class="mc-name">' + esc(name) +
+            (equip ? '<span class="equip-tag">设备</span>' : '') + '</div>' +
+          '<div class="mc-value ' + cls + '">' + v.toFixed(3) + '</div>' +
+          '<div class="mc-delta">' +
+            (delta === null
+              ? '<span class="muted">无基线可比</span>'
+              : (delta >= 0 ? '▲ +' : '▼ ') + (delta * 100).toFixed(1) + '%') +
+          '</div>' +
+          spark +
+          '</div>';
+      }).join('');
+
+      // 走势说明：清楚样本量，避免"看着有走势其实是空档"
+      const n = (trend.series || []).length;
+      $('metricTrendHint').textContent = n
+        ? n + ' 个小时点'
+        : '还没有足够的历史点';
+      $('metricTrend').innerHTML = dims.slice(0, 6).map(function (k) {
+        const pts = (trend.series || []).map(function (x) {
+          return { h: x.hour, v: (x.metrics && x.metrics[k]) };
+        }).filter(function (x) { return typeof x.v === 'number'; });
+        if (pts.length < 2) return '';
+        return '<div class="mt-row">' +
+          '<span class="mt-label">' + esc(METRIC_NAMES[k] || k) + '</span>' +
+          sparkline(pts.map(function (x) { return x.v; }), '', 90, 22) +
+          '<span class="mt-range mono">' +
+            Math.min.apply(null, pts.map(function (x) { return x.v; })).toFixed(2) +
+            ' → ' +
+            Math.max.apply(null, pts.map(function (x) { return x.v; })).toFixed(2) +
+          '</span></div>';
+      }).join('') || '<div class="muted">还没有足够的历史点画走势</div>';
+    } catch (e) {
+      grid.innerHTML = '';
+      empty.hidden = false;
+      empty.textContent = '指标加载失败：' + e.message;
+    }
+  }
+
+  /* 迷你折线（内联 SVG，不引图表库）。
+     w/h 可按需给，默认给指标卡里用的小尺寸。 */
+  function sparkline(vals, cls, w, h) {
+    w = w || 60; h = h || 18;
+    if (!vals || vals.length < 2) {
+      return '<svg class="spark" width="' + w + '" height="' + h + '"></svg>';
+    }
+    const min = Math.min.apply(null, vals);
+    const max = Math.max.apply(null, vals);
+    const span = (max - min) || 1;
+    const stepX = w / (vals.length - 1);
+    const pad = 2;
+    let d = '';
+    vals.forEach(function (v, i) {
+      const x = i * stepX;
+      const y = h - pad - ((v - min) / span) * (h - pad * 2);
+      d += (i === 0 ? 'M' : 'L') + x.toFixed(1) + ' ' + y.toFixed(1);
+    });
+    return '<svg class="spark ' + (cls || '') + '" width="' + w +
+      '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true">' +
+      '<path d="' + d + '" fill="none" stroke="currentColor" stroke-width="1.4" ' +
+      'stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     检查历史
+     ──────────────────────────────────────────────────────────
+     原来"明细记录"只有最近 200 条、不能按天翻、不能翻页 ——
+     现场要看"昨天下午那批出了什么问题"根本查不到。
+
+     现在：日期 + 班次 + 结果 三个筛选，分页翻，点行看详情。
+     ══════════════════════════════════════════════════════════ */
+  let histPage = 0;
+  const HIST_SIZE = 50;
+  let histTotal = 0;
+
+  async function loadHistory(reset) {
+    if (reset) histPage = 0;
+    const date = $('histDate').value;
+    const shift = $('histShift').value;
+    const only = $('histOnly').value;
+
+    try {
+      const d = await api('/api/history?limit=' + HIST_SIZE +
+        '&offset=' + (histPage * HIST_SIZE) +
+        '&date=' + encodeURIComponent(date) +
+        '&shift=' + encodeURIComponent(shift) +
+        '&only=' + encodeURIComponent(only));
+
+      histTotal = d.total || 0;
+      detailRows = d.rows || [];
+      const body = $('histBody');
+
+      if (!detailRows.length) {
+        body.innerHTML = '<tr><td colspan="7" class="muted">' +
+          (d.error ? esc(d.error) : '没有符合条件的记录') + '</td></tr>';
+        $('histPager').hidden = true;
+        $('histCountHint').textContent = '';
+        return;
+      }
+
+      body.innerHTML = detailRows.map(function (r, i) {
+        // 指标摘要：只报数量和最差的那一项，展开看详情
+        const ms = r.metrics || {};
+        const nk = Object.keys(ms).filter(function (k) { return k.indexOf('_grade') < 0; });
+        let msum = '<span class="muted">—</span>';
+        if (nk.length) {
+          msum = nk.length + ' 项';
+          const bad = r.ng_fields && r.ng_fields.length;
+          if (bad) msum += ' <span class="tag-ng">' + bad + ' 项不过</span>';
+        }
+        return '<tr class="row-clickable" data-idx="' + i + '">' +
+          // 有日期筛选时只显示时分秒（年份冗余）；没筛时显示月日时分，
+          // 跨年数据要看得出年份，所以保留到年
+          '<td class="mono">' + esc(date
+              ? (r.ts || '').slice(11)
+              : (r.ts || '').slice(2, 19)) + '</td>' +
+          '<td>' + esc(r.shift || '') + '</td>' +
+          '<td class="' + (r.ok ? 'tag-ok' : 'tag-ng') + '">' +
+            (r.ok ? 'OK' : 'NG') + '</td>' +
+          '<td>' + esc(r.reason || '') + '</td>' +
+          '<td class="mono">' + (r.ms || 0) + 'ms</td>' +
+          '<td class="mono">' + esc(r.text || '') + '</td>' +
+          '<td class="mono">' + msum + '</td>' +
+          '</tr>';
+      }).join('');
+
+      // 分页
+      const pages = Math.max(1, Math.ceil(histTotal / HIST_SIZE));
+      $('histPager').hidden = pages <= 1;
+      $('histPageInfo').textContent =
+        '第 ' + (histPage + 1) + ' / ' + pages + ' 页 · 共 ' + histTotal + ' 条';
+      $('histPrev').disabled = histPage <= 0;
+      $('histNext').disabled = histPage >= pages - 1;
+      $('histCountHint').textContent = histTotal ? ('共 ' + histTotal + ' 条') : '';
+    } catch (e) {
+      $('histBody').innerHTML =
+        '<tr><td colspan="7" class="muted">加载失败：' + esc(e.message) + '</td></tr>';
+    }
+  }
+
+  async function loadDates() {
+    try {
+      const d = await api('/api/dates?days=30');
+      const sel = $('histDate');
+      const cur = sel.value;
+      sel.innerHTML = '<option value="">全部</option>' +
+        (d.dates || []).map(function (x) {
+          return '<option value="' + esc(x.date) + '">' + esc(x.date) +
+            ' · ' + x.total + ' 件' + (x.ng ? ' / ' + x.ng + ' NG' : '') +
+            '</option>';
+        }).join('');
+      sel.value = cur;
+    } catch (_) { /* 日期列表失败不影响主流程 */ }
   }
 
   /* 纯 CSS 柱状图。不引图表库 —— 产线可能连 npm 都没有，

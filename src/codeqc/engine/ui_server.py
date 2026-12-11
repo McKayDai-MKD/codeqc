@@ -111,17 +111,69 @@ class UiState:
             pass
         return None
 
-    def _summary(self) -> dict:
+    def _summary(self, hours: int = 8) -> dict:
+        """KPI 汇总。
+
+        ★ 2026-12-11：原来硬编码 8 小时 —— 页面上有 24h/3天/7天 按钮，
+          但 KPI 卡片永远显示本班，用户看到的"只有当下"一半是这个原因。
+          现在跟着 hours 走。
+        """
         r = self._record()
         if r is None:
             return {"available": False,
                     "hint": "流程里没有 record 节点，统计数据不可用"}
         try:
-            s = r.summary(since_ts=time.time() - 8 * 3600)
+            s = r.summary(since_ts=time.time() - int(hours) * 3600)
             s["available"] = True
+            s["range_hours"] = int(hours)
             return s
         except Exception as e:
             return {"available": False, "hint": str(e)}
+
+    def _metric_latest(self, hours: int) -> dict:
+        r = self._record()
+        if r is None:
+            return {"available": False, "hint": "没有 record 节点"}
+        try:
+            m = r.metric_latest(hours)
+            m["available"] = bool(m)
+            if not m:
+                m["hint"] = "这段时间没有指标数据（可能是升级前的记录，或质量模块未启用）"
+            return m
+        except Exception as e:
+            return {"available": False, "hint": str(e)}
+
+    def _metric_trend(self, hours: int) -> dict:
+        r = self._record()
+        if r is None:
+            return {"available": False, "dimensional": [], "series": []}
+        try:
+            t = r.metric_trend(hours)
+            t["available"] = bool(t.get("series"))
+            return t
+        except Exception as e:
+            return {"available": False, "dimensions": [], "series": [],
+                    "hint": str(e)}
+
+    def _history(self, limit: int, offset: int, date: str,
+                 shift: str, only: str) -> dict:
+        r = self._record()
+        if r is None:
+            return {"total": 0, "rows": [], "hint": "没有 record 节点"}
+        try:
+            return r.history(limit=limit, offset=offset, date=date,
+                             shift=shift, only=only)
+        except Exception as e:
+            return {"total": 0, "rows": [], "error": str(e)}
+
+    def _dates(self, days: int) -> dict:
+        r = self._record()
+        if r is None:
+            return {"dates": []}
+        try:
+            return {"dates": r.available_dates(days)}
+        except Exception:
+            return {"dates": []}
 
     def _recent(self, limit: int, only_ng: bool) -> list:
         r = self._record()
@@ -221,7 +273,30 @@ class UiHandler(BaseHTTPRequestHandler):
         if path == "/api/pipelines":
             return self._json(200, self._pipelines())
         if path == "/api/summary":
-            return self._json(200, self.state._summary())
+            q = parse_qs(urlparse(self.path).query)
+            h = int(q.get("hours", ["8"])[0])
+            return self._json(200, self.state._summary(max(1, min(h, 2160))))
+        if path == "/api/metrics-latest":
+            q = parse_qs(urlparse(self.path).query)
+            h = int(q.get("hours", ["8"])[0])
+            return self._json(200, self.state._metric_latest(max(1, min(h, 2160))))
+        if path == "/api/metrics-trend":
+            q = parse_qs(urlparse(self.path).query)
+            h = int(q.get("hours", ["24"])[0])
+            return self._json(200, self.state._metric_trend(max(1, min(h, 2160))))
+        if path == "/api/history":
+            q = parse_qs(urlparse(self.path).query)
+            return self._json(200, self.state._history(
+                limit=max(1, min(int(q.get("limit", ["50"])[0]), 200)),
+                offset=max(0, int(q.get("offset", ["0"])[0])),
+                date=q.get("date", [""])[0],
+                shift=q.get("shift", [""])[0],
+                only=q.get("only", [""])[0],
+            ))
+        if path == "/api/dates":
+            q = parse_qs(urlparse(self.path).query)
+            d = int(q.get("days", ["14"])[0])
+            return self._json(200, self.state._dates(max(1, min(d, 90))))
         if path == "/api/recent":
             q = parse_qs(urlparse(self.path).query)
             n = int(q.get("limit", ["100"])[0])
