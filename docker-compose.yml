@@ -99,6 +99,56 @@ services:
         limits:
           memory: 256M
 
+  # ═══ 上位机：多工位汇总看板（L2 才需要） ═══
+  #
+  # ★ 用 profile 控制：默认不启动。
+  #   单工位（L1）装这个没意义，还会多占一个端口。
+  #   多工位时：docker compose --profile supervisor up -d
+  #
+  # ★ 它只拉数据，不下命令。挂了/删了都不影响任何产线。
+  supervisor:
+    profiles: ["supervisor"]
+    build: .
+    image: codeqc:latest
+    container_name: codeqc-supervisor
+    restart: unless-stopped
+    logging: *default-logging
+    # ★ 设备列表用环境变量传（SUPERVISOR_DEVICES），不挂外部文件 ——
+    #   挂一个不存在的文件会让 compose 直接起不来（实测踩到）。
+    #   格式：工位号:IP:端口,工位号:IP:端口
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -- --host 0.0.0.0 --port 8771 --db /app/logs/supervisor.db --interval 10
+        if [ -n "$$SUPERVISOR_DEVICES" ]; then
+          IFS=','
+          for d in $$SUPERVISOR_DEVICES; do
+            set -- "$$@" --device "$$d"
+          done
+        fi
+        exec python -m codeqc.cli supervisor "$$@"
+    ports:
+      - "8771:8771"
+    volumes:
+      - ./data/logs:/app/logs
+    environment:
+      CODEQC_LOG_DIR: /app/logs
+      # 要监控的工控机，格式：工位号:IP:端口，逗号分隔
+      # 例：SUPERVISOR_DEVICES=line-a-01:192.168.1.50:8770,line-a-02:192.168.1.51:8770
+      SUPERVISOR_DEVICES: ${SUPERVISOR_DEVICES:-}
+      # 各工控机 agent 的 token（agent 开放局域网时必需）
+      CODEQC_AGENT_TOKEN: ${CODEQC_AGENT_TOKEN:-}
+    depends_on:
+      # ★ 只依赖数据库，不依赖 codeqc ——
+      #   上位机不需要本机的检测程序（它是给远端工控机用的）。
+      #   如果这里写 depends_on: codeqc，那本机检测挂的时候上位机也会被拖住。
+      mysql:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
   # ═══ MySQL：明细 + 统计 + MES 欠账本 ═══
   mysql:
     image: mysql:8.0

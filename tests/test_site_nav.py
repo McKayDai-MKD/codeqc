@@ -100,10 +100,20 @@ def test_every_section_is_reachable():
 
 
 def test_no_duplicate_anchor_links():
-    """同一个锚点不该在导航里出现两次（分组重排时容易漏删旧的）。"""
-    hrefs = re.findall(r'href="(#[a-z-]+)"', _nav_html())
-    dup = {h for h in hrefs if hrefs.count(h) > 1}
-    assert not dup, f"重复的锚点：{dup}"
+    """同一组菜单里，同一个锚点不该出现两次（分组重排时容易漏删旧的）。
+
+    ★ 但"顶栏 CTA"和"下拉菜单项"指向同一区块是正常的 ——
+      比如顶栏「快速开始」和菜单「部署形态」都指向 #start，
+      这是两个入口，不是漏删。所以只在菜单组内查重。
+    """
+    nav = _nav_html()
+    # 按下拉菜单分组切分，每组单独查重
+    groups = re.findall(r'<div class="nav-menu"[^>]*>(.*?)</div>', nav, re.S)
+    assert groups, "没找到任何下拉菜单组"
+    for g in groups:
+        hrefs = re.findall(r'href="(#[a-z-]+)"', g)
+        dup = {h for h in hrefs if hrefs.count(h) > 1}
+        assert not dup, f"同一组菜单里重复的锚点：{dup}"
 
 
 # ── CSS 防复发 ──────────────────────────────────────────

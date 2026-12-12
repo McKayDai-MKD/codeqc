@@ -41,6 +41,12 @@ MYSQL = "mysql"
 
 JUDGE_LOG_COLS = [
     ("id", "PK", "", "自增主键"),
+    # ★ device_id 必须放在最前面（id 之后）。
+    #   理由：多工位时几乎所有查询都按设备过滤，
+    #   放前面也让"按设备看明细"这个最常见的操作用得上索引。
+    #   现在设备只有一台时值是 'default'，加这一列不改变任何现有行为。
+    ("device_id", "STR64", "NOT NULL DEFAULT 'default'",
+     "设备标识。单机部署为 default，多工位时是工位号"),
     ("ts", "TS", "NOT NULL", "unix 时间戳，便于范围查"),
     ("ts_text", "STR32", "NOT NULL", "人类可读，导出用"),
     ("shift", "STR16", "NOT NULL DEFAULT ''", "班次"),
@@ -55,6 +61,7 @@ JUDGE_LOG_COLS = [
 ]
 
 STAT_HOURLY_COLS = [
+    ("device_id", "STR64", "NOT NULL DEFAULT 'default'", "设备标识"),
     ("hour", "STR20", "NOT NULL", "2026-12-07T09"),
     ("shift", "STR16", "NOT NULL DEFAULT ''", ""),
     ("recipe", "STR64", "NOT NULL DEFAULT ''", ""),
@@ -140,29 +147,54 @@ def _table_sql(name: str, cols: list, dialect: str,
 
 
 def ddl(dialect: str = SQLITE) -> str:
-    """生成整套建表语句。"""
-    out = [
+    """生成整套建表语句（含索引）。
+
+    ★ 老库升级时不能直接用这个：索引可能引用还没补上的列。
+      先用 tables_ddl() 建表 → 跑迁移补列 → 再 index_ddl() 建索引。
+      见 record._open_sqlite() 的真实调用顺序。
+    """
+    return tables_ddl(dialect) + "\n" + index_ddl(dialect)
+
+
+def tables_ddl(dialect: str = SQLITE) -> str:
+    """只生成 CREATE TABLE，不含索引。"""
+    return "\n".join([
         _table_sql("judge_log", JUDGE_LOG_COLS, dialect,
-                   "每件产品的判定明细，保留 7 天"),
+                   "每件产品的判定明细，保留 7 天") + "\n",
+        _table_sql("stat_hourly", STAT_HOURLY_COLS, dialect,
+                   "按小时聚合，保留 2 年") + "\n",
+        _table_sql("mes_outbox", MES_OUTBOX_COLS, dialect,
+                   "MES 上报欠账本，断电不丢") + "\n",
+    ])
+
+
+def index_ddl(dialect: str = SQLITE) -> str:
+    """只生成索引。
+
+    ★ 必须在迁移补列之后再执行 —— 索引引用了 device_id 这类新列，
+      老库上如果先建索引会直接报 no such column（实测踩到）。
+    """
+    out = [
         "CREATE INDEX IF NOT EXISTS idx_log_ts ON judge_log(ts);" if dialect == SQLITE
         else "CREATE INDEX idx_log_ts ON judge_log(ts);",
         "CREATE INDEX IF NOT EXISTS idx_log_ok ON judge_log(ok, ts);" if dialect == SQLITE
         else "CREATE INDEX idx_log_ok ON judge_log(ok, ts);",
-        "CREATE INDEX IF NOT EXISTS idx_log_recipe ON judge_log(recipe, ts);" if dialect == SQLITE
-        else "CREATE INDEX idx_log_recipe ON judge_log(recipe, ts);",
-        "",
-        _table_sql("stat_hourly", STAT_HOURLY_COLS, dialect,
-                   "按小时聚合，保留 2 年"),
-        "",
-        _table_sql("mes_outbox", MES_OUTBOX_COLS, dialect,
-                   "MES 上报欠账本，断电不丢"),
+        # ★ 按设备查明细是上位机拉取和"看某工位"的主路径
+        "CREATE INDEX IF NOT EXISTS idx_log_dev ON judge_log(device_id, ts);"
+        if dialect == SQLITE else
+        "CREATE INDEX idx_log_dev ON judge_log(device_id, ts);",
         "CREATE INDEX IF NOT EXISTS idx_outbox_next ON mes_outbox(next_at);" if dialect == SQLITE
         else "CREATE INDEX idx_outbox_next ON mes_outbox(next_at);",
         "",
         # stat_hourly 的主键在 SQLite 里用单独的 UNIQUE 保证
-        "CREATE UNIQUE INDEX IF NOT EXISTS uniq_stat ON stat_hourly(hour,shift,recipe);"
+        # ★ uniq_stat 必须带 device_id。
+        #   不带的话两个工位在同一小时的同一配方会**互相覆盖** ——
+        #   汇总数字会少一半，而且看起来完全正常（不报错、不冲突）。
+        "CREATE UNIQUE INDEX IF NOT EXISTS uniq_stat "
+        "ON stat_hourly(device_id,hour,shift,recipe);"
         if dialect == SQLITE else
-        "CREATE UNIQUE INDEX uniq_stat ON stat_hourly(hour,shift,recipe);",
+        "CREATE UNIQUE INDEX uniq_stat "
+        "ON stat_hourly(device_id,hour,shift,recipe);",
         "CREATE UNIQUE INDEX IF NOT EXISTS uniq_outbox_seq ON mes_outbox(seq);"
         if dialect == SQLITE else
         "CREATE UNIQUE INDEX uniq_outbox_seq ON mes_outbox(seq);",

@@ -145,10 +145,15 @@ def test_column_names_identical_across_dialects(table):
 
 
 def test_columns_order_preserved():
-    """字段顺序也要一致 —— 迁移时靠位置对齐的表会用错。"""
+    """字段顺序也要一致 —— 迁移时靠位置对齐的表会用错。
+
+    ★ device_id 在 id 之后、ts 之前（2026-12-12 加）：
+      多工位后几乎所有查询都按设备过滤，放前面也让索引更自然。
+    """
     c1 = S.column_names("judge_log")
     assert c1[0] == "id"
-    assert c1[1] == "ts"
+    assert c1[1] == "device_id", f"期望 device_id 在第 2 位，实际 {c1[:3]}"
+    assert c1[2] == "ts"
     assert "metrics_json" in c1
     assert c1.index("metrics_json") > c1.index("text_head")
 

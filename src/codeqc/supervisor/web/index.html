@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>codeqc · 全厂看板</title>
+<!--
+  零依赖单文件：不引 CDN、不引 npm、不用构建。
+  理由：上位机装在中控室，可能是个 Windows、可能没网。
+  双击这个文件也要能看（只是会没有数据）。
+
+  设计取舍：
+  - 500ms 一次轮询 /api/dashboard（不算频繁，单机 SQLite 扛得住）
+  - 断线时不清空画面，保留最后一次数据 + 顶部红条提示
+    ★ 清空会让人以为"产量归零"，那比"数据有点旧"误导得多
+-->
+<style>
+* { box-sizing: border-box; }
+:root {
+  --bg: #0b0f14; --panel: #121821; --panel2: #1a2230; --line: #24303f;
+  --text: #e8eef6; --dim: #8b9aac; --faint: #5a6878;
+  --ok: #3ddc97; --warn: #ffb43c; --bad: #ff5c5c; --info: #4a9eff;
+}
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  padding: 16px;
+}
+.topbar {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 18px;
+}
+.brand { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.brand span { color: var(--faint); font-weight: 400; font-size: 13px; margin-left: 8px; }
+.spacer { flex: 1; }
+.clock { font-family: ui-monospace, monospace; font-size: 12px; color: var(--dim); }
+
+#banner { display: none; margin-bottom: 14px; padding: 10px 14px; border-radius: 6px;
+  background: rgba(255, 92, 92, .12); border: 1px solid rgba(255, 92, 92, .4);
+  color: var(--bad); font-size: 13px; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px; margin-bottom: 20px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 14px 16px; }
+.kpi .k { font-size: 12px; color: var(--dim); margin-bottom: 6px; }
+.kpi .v { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums;
+  line-height: 1.15; }
+.kpi .v small { font-size: 13px; font-weight: 400; color: var(--dim); margin-left: 4px; }
+.kpi .n { font-size: 11.5px; color: var(--faint); margin-top: 5px; }
+.kpi.bad .v { color: var(--bad); }
+.kpi.warn .v { color: var(--warn); }
+.kpi.ok .v { color: var(--ok); }
+
+h2 { font-size: 14px; font-weight: 600; margin: 24px 0 10px;
+  display: flex; align-items: center; gap: 8px; }
+h2::before { content: ""; width: 3px; height: 13px; background: var(--ok);
+  border-radius: 2px; }
+
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 560px; }
+th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); }
+th { color: var(--dim); font-weight: 500; font-size: 12px; }
+td { font-variant-numeric: tabular-nums; }
+tr:hover td { background: rgba(255, 255, 255, .02); }
+
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  margin-right: 6px; vertical-align: middle; }
+.dot.on { background: var(--ok); box-shadow: 0 0 6px rgba(61, 220, 151, .6); }
+.dot.off { background: var(--faint); }
+
+.chart { background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 14px 16px; }
+.chart svg { width: 100%; height: 150px; display: block; }
+
+.empty { color: var(--faint); font-size: 13px; padding: 20px 0; text-align: center; }
+.mono { font-family: ui-monospace, monospace; }
+@media (max-width: 640px) {
+  body { padding: 12px; }
+  .kpi .v { font-size: 22px; }
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">codeqc<span>全厂看板</span></div>
+  <div class="spacer"></div>
+  <div class="clock" id="clock">—</div>
+</div>
+
+<div id="banner"></div>
+
+<div class="kpis" id="kpis"></div>
+
+<h2>各工位（最近 24 小时）</h2>
+<div class="scroll"><table id="tbl">
+  <thead><tr>
+    <th>工位</th><th>状态</th><th>产量</th><th>不良率</th><th>在线时长</th>
+  </tr></thead>
+  <tbody><tr><td colspan="5" class="empty">等待第一轮拉取…</td></tr></tbody>
+</table></div>
+
+<h2>全厂产量趋势（按小时）</h2>
+<div class="chart"><svg id="chart" viewBox="0 0 620 150" preserveAspectRatio="none"></svg></div>
+
+<script>
+(function () {
+  var last = null;          // 最后一次成功的数据（断线时保留）
+  var failStreak = 0;
+
+  function el(id) { return document.getElementById(id); }
+  function num(n) { return (n == null ? 0 : n).toLocaleString('zh-CN'); }
+  function pct(x) { return ((x || 0) * 100).toFixed(2) + '%'; }
+
+  function renderKPI(d) {
+    var s = d.summary || {};
+    var kpi = [
+      { k: '在线工位', v: (s.device_online || 0), u: '/ ' + (s.device_total || 0),
+        n: (s.device_offline ? s.device_offline + ' 台离线' : '全部在线'),
+        cls: s.device_offline ? 'warn' : 'ok' },
+      { k: '最近 1 小时产量', v: num(s.detect_last_1h), u: '件', n: '各在线工位合计' },
+      { k: '最近 1 小时不良', v: num(s.ng_last_1h), u: '件',
+        n: '不良率 ' + pct(s.ng_rate_last_1h),
+        cls: (s.ng_rate_last_1h || 0) > 0.02 ? 'bad' : '' },
+      { k: '上位机运行', v: Math.floor((d.uptime_sec || 0) / 3600), u: '小时',
+        n: '挂了不影响产线' }
+    ];
+    el('kpis').innerHTML = kpi.map(function (x) {
+      return '<div class="kpi ' + (x.cls || '') + '">' +
+        '<div class="k">' + x.k + '</div>' +
+        '<div class="v">' + x.v + (x.u ? '<small>' + x.u + '</small>' : '') + '</div>' +
+        '<div class="n">' + x.n + '</div></div>';
+    }).join('');
+  }
+
+  function renderTable(d) {
+    var devs = d.devices || [];
+    var per = {};
+    (d.per_device || []).forEach(function (x) { per[x.device_id] = x; });
+    var tb = el('tbl').querySelector('tbody');
+    if (!devs.length) {
+      tb.innerHTML = '<tr><td colspan="5" class="empty">还没有配置工位。' +
+        '启动时用 --device 工位号:IP 添加</td></tr>';
+      return;
+    }
+    tb.innerHTML = devs.map(function (x) {
+      var p = per[x.device_id] || {};
+      var off = x.offline_sec;
+      var offTxt = x.online ? '' :
+        (off < 0 ? '从未连上' : '离线 ' + Math.floor(off / 60) + ' 分钟');
+      return '<tr><td><b>' + x.device_id + '</b><div style="font-size:11.5px;' +
+        'color:var(--faint)" class="mono">' + x.host + ':' + x.port + '</div></td>' +
+        '<td><span class="dot ' + (x.online ? 'on' : 'off') + '"></span>' +
+        (x.online ? '在线' : (offTxt || '离线')) + '</td>' +
+        '<td>' + num(p.total) + '</td>' +
+        '<td style="color:' + ((p.ng_rate || 0) > 0.02 ? 'var(--bad)' : 'inherit') +
+        '">' + pct(p.ng_rate) + '</td>' +
+        '<td>' + (p.online_hours != null ? p.online_hours + ' h' : '—') + '</td></tr>';
+    }).join('');
+  }
+
+  function renderChart(d) {
+    var t = d.trend || [];
+    var svg = el('chart');
+    if (!t.length) {
+      svg.innerHTML = '<text x="310" y="75" text-anchor="middle" ' +
+        'fill="#5a6878" font-size="12">还没有数据</text>';
+      return;
+    }
+    var W = 620, H = 150, pad = 8;
+    var max = Math.max.apply(null, t.map(function (x) { return x.total; }));
+    // ★ 全为 0 时不画柱子，直接说"暂无产量数据"。
+    //   第一版用 Math.max(1,...) 兜底，结果画出 1px 的柱子，
+    //   看起来像"图表坏了" —— 比明说没数据误导得多。
+    if (!max) {
+      svg.innerHTML = '<text x="310" y="75" text-anchor="middle" ' +
+        'fill="#5a6878" font-size="12">暂无产量数据</text>';
+      return;
+    }
+    var n = t.length;
+    var bw = Math.max(2, (W - pad * 2) / n - 2);
+    var parts = [];
+    t.forEach(function (x, i) {
+      var h = (x.total / max) * (H - 28);
+      var px = pad + i * ((W - pad * 2) / n);
+      var py = H - 18 - h;
+      parts.push('<rect x="' + px.toFixed(1) + '" y="' + py.toFixed(1) +
+        '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) +
+        '" fill="#4a9eff" opacity="0.75" rx="1"/>');
+    });
+    // 峰值标注
+    var mi = 0;
+    t.forEach(function (x, i) { if (x.total > t[mi].total) mi = i; });
+    parts.push('<text x="' + (pad + mi * ((W - pad * 2) / n)).toFixed(0) +
+      '" y="14" fill="#8b9aac" font-size="10">峰值 ' + num(max) + '</text>');
+    parts.push('<text x="' + pad + '" y="' + (H - 4) + '" fill="#5a6878" ' +
+      'font-size="10">' + (t[0] && t[0].hour || '') + '</text>');
+    parts.push('<text x="' + (W - pad) + '" y="' + (H - 4) + '" fill="#5a6878" ' +
+      'font-size="10" text-anchor="end">' + (t[t.length - 1] &&
+      t[t.length - 1].hour || '') + '</text>');
+    svg.innerHTML = parts.join('');
+  }
+
+  function render(d) {
+    renderKPI(d); renderTable(d); renderChart(d);
+  }
+
+  function setBanner(msg) {
+    var b = el('banner');
+    if (!msg) { b.style.display = 'none'; return; }
+    b.style.display = 'block';
+    b.textContent = msg;
+  }
+
+  function tick() {
+    var t = new Date();
+    el('clock').textContent = t.toLocaleTimeString('zh-CN');
+  }
+
+  function poll() {
+    fetch('/api/dashboard', { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (d) {
+        last = d; failStreak = 0;
+        setBanner('');
+        render(d);
+      })
+      .catch(function (e) {
+        failStreak++;
+        // ★ 不清空画面 —— 保留最后一次数据。
+        //   清空会让人以为"产量归零"，比"数据有点旧"误导得多。
+        if (last) {
+          setBanner('上位机连接中断（' + failStreak + ' 次失败），' +
+            '下面显示的是最后一次成功的数据。产线检测不受影响。');
+        } else {
+          setBanner('无法连接上位机服务：' + e.message);
+        }
+      });
+  }
+
+  tick(); setInterval(tick, 1000);
+  poll(); setInterval(poll, 500);
+})();
+</script>
+</body>
+</html>

@@ -233,7 +233,80 @@ curl -s localhost:8080/api/readiness
 
 ---
 
-## 九、还没做的（诚实说明）
+## 九、多工位上汇总（L2）
+
+一个工位以上就该加。上位机是**独立的一台机器**（也可以和某个工位共用）。
+
+### 起上位机
+
+```bash
+# 在 .env 里加：要监控哪些工控机
+SUPERVISOR_DEVICES=line-a-01:192.168.1.50:8770,line-a-02:192.168.1.51:8770
+CODEQC_AGENT_TOKEN=<各工控机 agent 的 token>
+
+# 起来（profile 控制，不会影响单工位部署）
+docker compose --profile supervisor up -d
+```
+
+打开 `http://<上位机IP>:8771`。
+
+### ★ 上位机的三条边界（这决定了它不会变成风险）
+
+| 边界 | 含义 |
+|---|---|
+| **只拉不推** | 只调 agent 的只读接口。代码层面禁止调 reboot/upgrade |
+| **工控机不知道它存在** | 工控机不需任何配置就能独立运行 |
+| **只汇总数字** | 不存单件明细、不存图片。要看细节去那台机器 |
+
+**上位机整个删掉，产线一行代码不用改。** 这是它敢上线的理由。
+
+### 各工控机要开的准备
+
+```bash
+# 在每台工控机上，让 agent 开放局域网
+codeqc-agent --host 192.168.1.50 --app-port 8080
+# 首次启动会生成 agent-token，把它复制到上位机的 .env 里
+```
+
+★ agent 开放局域网**必须**有 token（没有就拒绝启动），
+这是为了防止内网里随便谁都能重启产线。
+
+## 十、全离线部署（L4）
+
+客户内网禁外网时用。
+
+### 在能联网的机器上打包
+
+```bash
+# ★ 必须在 Linux 上打包（Windows 打出来的 wheel 装不到 Linux）
+./deploy/build-offline.sh              # 精简包（不含 OCR）
+./deploy/build-offline.sh --with-ocr   # 含 OCR（+2GB）
+./deploy/build-offline.sh --out /mnt/usb
+```
+
+没有 Linux 机器的话，用 Docker 跑：
+
+```bash
+docker run --rm -v "$PWD":/w -w /w python:3.11 bash deploy/build-offline.sh
+```
+
+产物是一个目录（或打成 tar.gz），里面有镜像、wheel、源码、校验和、安装脚本。
+
+### 在现场安装
+
+```bash
+tar xzf codeqc-offline-*.tar.gz
+cd codeqc-offline-*/
+sudo ./install.sh
+```
+
+`install.sh` 会先验 SHA256 校验和（U 盘拷贝损坏是常事），
+再依次导入镜像、建目录、装依赖。
+
+**它不装 Docker** —— 客户内网装 Docker 的方式千差万别，
+不碰客户的系统规范，只检查有没有。
+
+## 十一、还没做的（诚实说明）
 
 | 项 | 现状 |
 |---|---|

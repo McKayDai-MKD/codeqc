@@ -266,7 +266,7 @@
     </div>
     <div class="metric">
       <div class="m-k">自动化测试</div>
-      <div class="m-v">440<span class="unit">项</span></div>
+      <div class="m-v">487<span class="unit">项</span></div>
       <div class="m-n">pytest 秒级跑完 · 另有 17 个脚本式</div>
     </div>
     <div class="metric">
@@ -816,7 +816,7 @@
           <li>Modbus TCP、PLC 线圈触发</li>
           <li>SQLite 归档，双表设计</li>
           <li>守护进程：原子升级、断电回滚</li>
-          <li>440 项 pytest + 17 个脚本式测试</li>
+          <li>487 项 pytest + 17 个脚本式测试</li>
         </ul>
       </div>
 
@@ -1527,6 +1527,69 @@
       </div>
     </div>
 
+    <h3 class="sub-h" style="margin-top:44px">L2 多工位 · 加一台上位机</h3>
+    <p class="lead-note" style="margin-bottom:16px">
+      上位机<b>只拉数据、不下命令</b>。它挂了、被删了，
+      产线一行代码不用改 —— 这是它敢上线的理由。
+    </p>
+    <div class="steps">
+      <div class="step">
+        <div class="step-h">
+          <span class="step-n">1</span><span class="t">各工控机开放 agent</span>
+          <span class="d">必须配 token</span>
+        </div>
+<pre><span class="p">codeqc-agent</span> --host 192.168.1.50
+<span class="c"># 首次启动自动生成 agent-token</span>
+<span class="c"># 没有 token 时拒绝开放局域网</span></pre>
+      </div>
+      <div class="step">
+        <div class="step-h">
+          <span class="step-n">2</span><span class="t">起上位机</span>
+          <span class="d">浏览器 :8771</span>
+        </div>
+<pre><span class="p">codeqc supervisor</span> --port 8771 \
+  <span class="p">--device</span> line-a-01:192.168.1.50 \
+  <span class="p">--device</span> line-a-02:192.168.1.51</pre>
+      </div>
+    </div>
+
+    <div class="pf-wall">
+      <b>看板上有什么：</b>在线工位、最近一小时产量、不良率、
+      各工位对比、24 小时趋势。<b>不存单件明细和图片</b> ——
+      要看某件为什么 NG，去那台工控机的界面看。
+    </div>
+
+    <h3 class="sub-h" style="margin-top:44px">L4 全离线 · 打个包拿去装</h3>
+    <p class="lead-note" style="margin-bottom:16px">
+      客户内网禁外网时用。包里带镜像、依赖、源码、校验和、安装脚本。
+    </p>
+    <div class="steps">
+      <div class="step">
+        <div class="step-h">
+          <span class="step-n">1</span><span class="t">在能联网的 Linux 上打包</span>
+          <span class="d">含 OCR 约 2.5GB</span>
+        </div>
+<pre><span class="p">./deploy/build-offline.sh</span> --with-ocr
+<span class="c"># 不含 OCR 时去掉 --with-ocr</span>
+<span class="c"># 产物带 SHA256SUMS</span></pre>
+      </div>
+      <div class="step">
+        <div class="step-h">
+          <span class="step-n">2</span><span class="t">拷到现场装</span>
+          <span class="d">先验校验和</span>
+        </div>
+<pre><span class="p">tar xzf</span> codeqc-offline-*.tar.gz
+<span class="p">cd</span> codeqc-offline-*/
+<span class="p">sudo ./install.sh</span>
+<span class="c"># 校验失败会中止，不会装出半成品</span></pre>
+      </div>
+    </div>
+
+    <div class="pf-wall">
+      <b>install.sh 不装 Docker。</b>客户内网装 Docker 的方式千差万别，
+      我们只检查有没有、不碰客户的系统规范。
+    </div>
+
     <div class="pf-wall" style="border-color:rgba(255,180,60,.3)">
       <b style="color:var(--c-warn)">装完必须做一次断电测试。</b>
       不是停服务，是<b>直接拔电</b>。插回去后看容器能不能自动起来、数据库有没有坏、
@@ -1597,7 +1660,7 @@
     </div>
 
     <p style="margin-top:16px;font-size:12.5px;color:var(--c-faint);font-family:var(--mono)">
-      注：<code>pytest tests/</code> 一项命令跑完 440 项（约 35 秒）；
+      注：<code>pytest tests/</code> 一项命令跑完 487 项（约 45 秒）；
       另有 17 个需要独立进程的脚本式测试，用 <code>bash runall.sh</code> 跑。
       数字不与机器绑定，但会随输入图分辨率变化。
     </p>
@@ -1645,7 +1708,7 @@
         不必相信这份文档。clone 下来跑四条命令，<b>其中两条不需要装 2GB 的 OCR 模型</b>：
       </p>
       <pre style="margin:0 0 12px;padding:12px 14px;background:var(--c-void);border:1px solid var(--c-line);border-radius:5px;overflow-x:auto;font-size:12px;line-height:1.9;color:var(--c-text)"><code>pip install -e . pytest &amp;&amp; pytest tests/ -q
-<span style="color:var(--c-dim)">  → 440 passed，35 秒。跑不动说明我们连测试都是摆设。</span>
+<span style="color:var(--c-dim)">  → 487 passed，45 秒。跑不动说明我们连测试都是摆设。</span>
 
 codeqc quality examples/sample-box.jpg
 <span style="color:var(--c-dim)">  → 五项有值、三项标"缺输入"并说明缺什么。不给假的分。</span>

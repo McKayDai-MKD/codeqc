@@ -187,6 +187,13 @@ class Record(BaseCapability):
 
     def schema(self) -> list[Param]:
         return [
+            Param("device_id", "string", "default",
+                  label="设备标识",
+                  help="多工位时填工位号（如 line-a-01）。"
+                       "单机部署留默认值 default。"
+                       "★ 这个值会进每一条记录，改它等于换设备身份，"
+                       "历史数据不会跟着改",
+                  group="存储"),
             Param("db_path", "string", "records.db",
                   label="数据库文件",
                   help="结果存在哪。相对路径会放到 logs/ 下",
@@ -226,6 +233,11 @@ class Record(BaseCapability):
             raise CapabilityError("参数不合法：" + "；".join(errs), "E_BAD_PARAM")
         p = {**{k.key: k.default for k in self.schema()}, **params}
         self._params = p
+        # ★ 设备标识。环境变量优先于参数 ——
+        #   容器部署时同一个镜像要在不同工位上跑，
+        #   用环境变量注入比改 config 文件方便得多。
+        self._device_id = (os.environ.get("CODEQC_DEVICE_ID")
+                           or str(p.get("device_id") or "default")).strip() or "default"
 
         path = p["db_path"]
         if not os.path.isabs(path):
@@ -274,6 +286,17 @@ class Record(BaseCapability):
         # ★ 迁移必须在 self._db 赋值之后。
         #   顺序错了会静默失败 —— 见 _open_sqlite 里的注释。
         self._migrate()
+        # ★ 索引在建表 + 迁移之后建 —— 否则老库上引用新列的索引建不出来。
+        try:
+            from . import schema as _schema2
+            for stmt in _schema2.index_ddl("sqlite").split(";"):
+                if stmt.strip():
+                    try:
+                        self._db.execute(stmt)
+                    except Exception:
+                        pass      # 索引建不出来不该让系统起不来
+        except Exception:
+            pass
         try:
             self._db.commit()
         except Exception:
@@ -297,7 +320,11 @@ class Record(BaseCapability):
             # ★ 建表用 schema.py 生成的（和 MySQL 同一份结构定义），
             #   不再用写死的 SCHEMA 常量 —— 那样改一处要改两处。
             from . import schema as _schema
-            db.executescript(_schema.ddl("sqlite"))
+            # ★ 建表只建表，不建索引。
+            #   索引引用了 device_id 这类新列，老库上还没补列，
+            #   一起执行会报 no such column（实测踩到）。
+            #   顺序必须是：建表 → 迁移补列 → 建索引。
+            db.executescript(_schema.tables_ddl("sqlite"))
             # ★ 这里**不能**调 self._migrate()。
             #   _open_sqlite 返回之后 self._db 才被赋值，
             #   在这里调的话 _migrate 操作的还是 None/旧连接，
@@ -384,14 +411,18 @@ class Record(BaseCapability):
             except Exception:
                 mj = ""
 
-        row = (now, time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)),
+        # ★ device_id 从 setup 参数来的（默认 default）。
+        #   单机部署全程是 default，行为与加这一列之前完全一致。
+        dev = self._device_id
+
+        row = (dev, now, time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)),
                shift, recipe, 1 if ok else 0, reason[:200],
                ",".join(str(x) for x in ng_fields)[:200], elapsed, th, text, mj)
 
         with self._lock:
             self._buf.append(row)
             # 更新内存聚合
-            hk = (_hour_key(now), shift, recipe)
+            hk = (dev, _hour_key(now), shift, recipe)
             agg = self._buf_hourly.setdefault(hk, {
                 "total": 0, "ok": 0, "ng": 0, "reasons": defaultdict(int),
                 "sum_ms": 0, "max_ms": 0,
@@ -447,10 +478,15 @@ class Record(BaseCapability):
         want = {
             "judge_log": [
                 ("metrics_json", "TEXT NOT NULL DEFAULT ''"),
+                # ★ 2026-12-12：多工位需要设备维度。
+                #   老库补这一列时默认 'default' —— 历史数据天然归属"默认设备"，
+                #   不需要人工判断哪条是哪个工位（那时根本只有一台）。
+                ("device_id", "TEXT NOT NULL DEFAULT 'default'"),
             ],
             "stat_hourly": [
                 ("sum_metrics", "TEXT NOT NULL DEFAULT '{}'"),
                 ("n_metrics", "INTEGER NOT NULL DEFAULT 0"),
+                ("device_id", "TEXT NOT NULL DEFAULT 'default'"),
             ],
         }
         for table, cols in want.items():
@@ -468,6 +504,30 @@ class Record(BaseCapability):
                     # 加不上也不该让整个模块起不来 —— 记录模块不能变成故障点
                     pass
 
+    # ── 设备过滤 ────────────────────────────────────
+    def _dev_clause(self, device: str | None,
+                    alias: str = "") -> tuple[str, list]:
+        """生成设备过滤条件。
+
+        ★ 三种语义，必须分清：
+
+        | 传入 | 含义 | 用在哪 |
+        |---|---|---|
+        | None（默认） | **只看本机设备** | 工控机自己的界面 |
+        | "line-a-01" | 看指定设备 | 上位机查某工位 |
+        | "*" | **所有设备之和** | 上位机看全厂 |
+
+        第一版写成"不传就看全部" —— 那会让单机部署的界面
+        在多工位数据同步过来后突然显示别人的产量，
+        而工控机操作工完全不知道发生了什么。这是不可接受的。
+        """
+        if device is None:
+            return f"{alias}device_id = ?", [self._device_id]
+        d = str(device).strip()
+        if d in ("", "*", "all"):
+            return "", []
+        return f"{alias}device_id = ?", [d]
+
     def flush(self) -> dict:
         """强制落盘。停止服务、断电前调。"""
         with self._lock:
@@ -481,10 +541,10 @@ class Record(BaseCapability):
             return
         try:
             self._db.executemany(
-                "INSERT INTO judge_log (ts,ts_text,shift,recipe,ok,reason,"
-                "ng_fields,elapsed_ms,text_hash,text_head,metrics_json) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?)", self._buf)
-            for (hour, shift, recipe), a in self._buf_hourly.items():
+                "INSERT INTO judge_log (device_id,ts,ts_text,shift,recipe,ok,"
+                "reason,ng_fields,elapsed_ms,text_hash,text_head,metrics_json) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", self._buf)
+            for (dvh, hour, shift, recipe), a in self._buf_hourly.items():
                 # ★ 这里踩过一个坑，必须用「读-改-写」而不是 SQL 里直接拼 JSON：
                 #   ng_reasons 是 JSON 文本，SQLite 的 UPSERT 无法对 JSON 内部键累加。
                 #   第一版写成 ng_reasons=excluded.ng_reasons，
@@ -493,8 +553,8 @@ class Record(BaseCapability):
                 #   这种错很难发现：总数对，只有原因分布少。
                 old = self._db.execute(
                     "SELECT ng_reasons,sum_metrics,n_metrics FROM stat_hourly "
-                    "WHERE hour=? AND shift=? AND recipe=?",
-                    (hour, shift, recipe)).fetchone()
+                    "WHERE device_id=? AND hour=? AND shift=? AND recipe=?",
+                    (dvh, hour, shift, recipe)).fetchone()
                 merged: dict = {}
                 if old and old[0]:
                     try:
@@ -522,17 +582,17 @@ class Record(BaseCapability):
                     merged_m[mk] = round(float(merged_m.get(mk, 0)) + float(mv), 4)
 
                 self._db.execute(
-                    "INSERT INTO stat_hourly (hour,shift,recipe,total,ok,ng,"
-                    "ng_reasons,sum_ms,max_ms,sum_metrics,n_metrics) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?) "
-                    "ON CONFLICT(hour,shift,recipe) DO UPDATE SET "
+                    "INSERT INTO stat_hourly (device_id,hour,shift,recipe,total,"
+                    "ok,ng,ng_reasons,sum_ms,max_ms,sum_metrics,n_metrics) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
+                    "ON CONFLICT(device_id,hour,shift,recipe) DO UPDATE SET "
                     "total=total+excluded.total, ok=ok+excluded.ok, "
                     "ng=ng+excluded.ng, sum_ms=sum_ms+excluded.sum_ms, "
                     "max_ms=MAX(max_ms, excluded.max_ms), "
                     "ng_reasons=excluded.ng_reasons, "
                     "sum_metrics=excluded.sum_metrics, "
                     "n_metrics=excluded.n_metrics",
-                    (hour, shift, recipe, a["total"], a["ok"], a["ng"],
+                    (dvh, hour, shift, recipe, a["total"], a["ok"], a["ng"],
                      json.dumps(merged, ensure_ascii=False),
                      a["sum_ms"], a["max_ms"],
                      json.dumps(merged_m, ensure_ascii=False),
@@ -551,14 +611,21 @@ class Record(BaseCapability):
 
     # ── 查询 ────────────────────────────────────────
     def summary(self, since_ts: float | None = None,
-                recipe: str = "") -> dict:
-        """当前统计。优先读聚合表（快），不够再读明细。"""
+                recipe: str = "", device: str | None = None) -> dict:
+        """当前统计。优先读聚合表（快），不够再读明细。
+
+        device：None=本机，'*'=全厂合计，具体值=指定设备。
+        """
         self.flush()
         since = since_ts or (time.time() - 8 * 3600)
         try:
             sql = ("SELECT SUM(total),SUM(ok),SUM(ng),SUM(sum_ms),MAX(max_ms) "
                    "FROM stat_hourly WHERE hour >= ?")
             args: list[Any] = [_hour_key(since)]
+            dc, da = self._dev_clause(device)
+            if dc:
+                sql += " AND " + dc
+                args.extend(da)
             if recipe:
                 sql += " AND recipe=?"
                 args.append(recipe)
@@ -572,17 +639,22 @@ class Record(BaseCapability):
                 "ng_rate": round(ng / total, 4) if total else 0.0,
                 "avg_ms": round((sum_ms or 0) / total, 1) if total else 0.0,
                 "max_ms": max_ms or 0,
-                "ng_reasons": self._reasons_since(since, recipe),
+                "ng_reasons": self._reasons_since(since, recipe, device),
             }
         except Exception as e:
             return {"error": str(e), "total": 0, "ok": 0, "ng": 0}
 
-    def _reasons_since(self, since: float, recipe: str = "") -> dict:
+    def _reasons_since(self, since: float, recipe: str = "",
+                       device: str | None = None) -> dict:
         """按原因统计 NG。从聚合表的 JSON 里累加。"""
         out: dict[str, int] = defaultdict(int)
         try:
             sql = "SELECT ng_reasons FROM stat_hourly WHERE hour >= ?"
+            _dc, _da = self._dev_clause(device)
             args: list[Any] = [_hour_key(since)]
+            if _dc:
+                sql += " AND " + _dc
+                args.extend(_da)
             if recipe:
                 sql += " AND recipe=?"
                 args.append(recipe)
@@ -628,14 +700,17 @@ class Record(BaseCapability):
             })
         return out
 
-    def hourly(self, hours: int = 24) -> list[dict]:
+    def hourly(self, hours: int = 24, device: str | None = None) -> list[dict]:
         """按小时趋势。给班组长看走势。"""
         self.flush()
+        dc, da = self._dev_clause(device)
         try:
             rows = self._db.execute(
                 "SELECT hour,SUM(total),SUM(ok),SUM(ng),SUM(sum_ms) "
-                "FROM stat_hourly GROUP BY hour ORDER BY hour DESC LIMIT ?",
-                (int(hours),)).fetchall()
+                "FROM stat_hourly "
+                + (f"WHERE {dc} " if dc else "")
+                + "GROUP BY hour ORDER BY hour DESC LIMIT ?",
+                (*da, int(hours))).fetchall()
         except Exception:
             return []
         out = []

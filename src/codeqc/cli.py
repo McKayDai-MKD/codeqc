@@ -506,6 +506,42 @@ def cmd_verifier(args) -> int:
     return 0
 
 
+def cmd_supervisor(a) -> int:
+    """启动上位机。
+
+    ★ 这个命令的存在本身就是边界：它只拉数据，不碰产线。
+      上位机挂了/删了，产线照常检测。
+    """
+    import os
+    import signal
+    import threading
+
+    from .supervisor.server import DEFAULT_PORT, serve
+    from .config import PATHS
+
+    devs = []
+    for spec in a.device:
+        parts = spec.split(":")
+        if len(parts) < 2:
+            print(f"设备格式不对：{spec}。应为 工位号:IP[:端口]", file=sys.stderr)
+            return 2
+        did, host = parts[0], parts[1]
+        port = int(parts[2]) if len(parts) > 2 else 8770
+        devs.append((did, host, port))
+
+    db = a.db or str(PATHS.logs / "supervisor.db")
+    token = a.token or os.environ.get("CODEQC_AGENT_TOKEN", "")
+
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+
+    serve(host=a.host, port=a.port or DEFAULT_PORT, db_path=db,
+          devices=devs, interval_sec=a.interval, token=token,
+          should_stop=stop)
+    return 0
+
+
 def cmd_profiles(a) -> int:
     """打印部署档位。
 
@@ -677,6 +713,21 @@ def main(argv: list[str] | None = None) -> int:
     p_a.add_argument("--rate-limit", type=int, default=20,
                      help="每小时最多发多少条，超了合并成汇总（默认 20）")
     p_a.set_defaults(func=cmd_alert)
+
+    p_sp = sub.add_parser("supervisor",
+                          help="启动上位机（多工位汇总看板，只拉数据不下命令）")
+    p_sp.add_argument("--host", default="0.0.0.0", help="监听地址")
+    p_sp.add_argument("--port", type=int, default=8771, help="端口，默认 8771")
+    p_sp.add_argument("--db", default="", help="汇总库路径")
+    p_sp.add_argument("--device", action="append", default=[],
+                      metavar="工位号:IP[:端口]",
+                      help="要拉取的工控机，可重复。例："
+                           "--device line-a-01:192.168.1.50")
+    p_sp.add_argument("--interval", type=float, default=10.0,
+                      help="拉取间隔秒，默认 10")
+    p_sp.add_argument("--token", default="",
+                      help="工控机 agent 的 token（agent 开放局域网时必需）")
+    p_sp.set_defaults(func=cmd_supervisor)
 
     p_pf = sub.add_parser("profiles",
                           help="看部署档位：我该装哪一档、牺牲什么、何时升级")

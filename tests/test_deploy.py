@@ -269,3 +269,52 @@ def test_dockerignore_excludes_runtime_data():
     txt = (ROOT / ".dockerignore").read_text(encoding="utf-8")
     for pat in ("logs/", "*.db"):
         assert pat in txt, f"没排除 {pat}"
+
+
+# ══ 七、上位机服务（L2）════════════════════════════════
+def test_supervisor_uses_profile(compose):
+    """★ 上位机必须用 profile 开关。
+
+    单工位（L1）装它没意义，还会多占一个端口。
+    默认不启动，多工位时才 --profile supervisor up。
+    """
+    sv = compose["services"]["supervisor"]
+    assert sv.get("profiles") == ["supervisor"]
+
+
+def test_supervisor_does_not_depend_on_codeqc(compose):
+    """★ 上位机不能依赖本机检测程序。
+
+    它是给**远端**工控机用的。如果 depends_on: codeqc，
+    本机检测挂的时候上位机也会被拖住 —— 那是错误的耦合。
+    """
+    dep = compose["services"]["supervisor"].get("depends_on", {})
+    names = list(dep) if isinstance(dep, dict) else dep
+    assert "codeqc" not in names, f"上位机不该依赖 codeqc：{names}"
+
+
+def test_supervisor_no_missing_volume(compose):
+    """★ 不能挂不存在的外部文件。
+
+    实测踩到：写了 ./deploy/supervisor-devices.txt 但文件不存在，
+    docker compose up 直接报错起不来。
+    设备列表改用环境变量（compose 的惯例做法）。
+    """
+    vols = compose["services"]["supervisor"].get("volumes") or []
+    for v in vols:
+        src = str(v).split(":")[0]
+        if not src.startswith("./"):
+            continue
+        rel = src[2:]
+        # ★ data/ 下的是运行时目录，安装时由 mkdir 创建，仓库里本来就不该有。
+        #   真正的坑是挂一个"仓库里该有但没有"的文件（如 deploy/xxx.txt）。
+        if rel.startswith("data/"):
+            continue
+        p = ROOT / rel
+        assert p.exists(), f"挂载源不存在，compose 会起不来：{src}"
+
+
+def test_supervisor_devices_via_env(compose):
+    """设备列表走环境变量，不走外部文件。"""
+    env = compose["services"]["supervisor"]["environment"]
+    assert "SUPERVISOR_DEVICES" in env
