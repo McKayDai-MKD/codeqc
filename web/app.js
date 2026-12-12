@@ -544,7 +544,9 @@
       $('pageProd').hidden = curPage !== 'prod';
       $('pageStats').hidden = curPage !== 'stats';
       if (curPage === 'stats') {
-        loadDates().then(function () { loadStats(); });
+        loadRecipes().then(function () {
+          loadDates().then(function () { loadStats(); });
+        });
       }
     };
   });
@@ -590,6 +592,18 @@
   };
 
   // ══ 基线 ══
+  $('blRecipe').onchange = function () {
+    // 换配方就要重新读那个配方的基线 —— 各产品互不影响
+    try { localStorage.setItem('codeqc.blRecipe', curBlRecipe()); } catch (_) {}
+    detailBaseline = null;
+    loadBaselineBox();
+    // ★ 同时告诉后端"人选定的是这个配方"，让漂移监控固定住，
+    //   不要被"最近一条数据"切回自动值 ——
+    //   否则人正在看 A 产品的告警，一扫数据就跳到 B 了，什么也看不成。
+    post('/api/drift/recipe', { recipe: curBlRecipe() })
+      .then(pollDrift)
+      .catch(function () { /* 失败不挡主流程 */ });
+  };
   $('btnBlPreview').onclick = openBaselinePreview;
   $('btnBlBuild').onclick = doBuildBaseline;
   $('blConfirm').onchange = function () {
@@ -840,15 +854,20 @@
 
   function renderDriftPanel(d) {
     const body = $('dpBody');
+    // ★ 必须显示当前配方：多产品现场，看告警的人第一句就会问
+    //   "这是哪个产品在报警"。不写等于没法判断该不该处理。
+    const rcLabel = d.recipe ? '配方「' + d.recipe + '」· ' : '';
     $('dpSub').textContent = d.has_baseline
-      ? '基线 ' + d.baseline_at + ' · ' + d.baseline_samples + ' 件'
-      : '还没建基线';
+      ? rcLabel + d.baseline_at + ' · ' + d.baseline_samples + ' 件'
+      : rcLabel + '还没建基线';
 
     if (!d.has_baseline) {
       body.innerHTML =
         '<div class="dp-empty">' +
-        '没有基线，所以不做漂移判断 —— 没有参照物就没法说"漂了"。<br>' +
-        '<span class="muted">到「统计 → 指标态势 → 基线」建一个。</span></div>';
+        (d.recipe
+          ? '配方「' + esc(d.recipe) + '」还没有基线，所以不做漂移判断。<br>'
+          : '没有基线，所以不做漂移判断 —— 没有参照物就没法说"漂了"。<br>') +
+        '<span class="muted">到「统计 → 指标态势 → 基线」给这个配方建一个。</span></div>';
       return;
     }
 
@@ -916,18 +935,51 @@
        3. 哪些指标样本不足、被跳过 —— 明说，不假装全建好了。
      ══════════════════════════════════════════════════════════ */
 
+  /* 当前选中的配方。
+     ★ 空字符串表示"未命名配方"（老部署没有配方概念，沿用 baseline.json）。 */
+  function curBlRecipe() {
+    return $('blRecipe') ? $('blRecipe').value : '';
+  }
+
+  /* 填充配方下拉框。 */
+  async function loadRecipes() {
+    try {
+      const d = await api('/api/recipes');
+      const sel = $('blRecipe');
+      const keep = sel.value;
+      const list = d.recipes || [];
+      sel.innerHTML = list.length
+        ? list.map(function (x) {
+            const name = x.recipe === '(未命名)' ? '' : x.recipe;
+            const label = x.recipe + '（' + x.good + ' 良品 / ' + x.total + ' 件）';
+            return '<option value="' + esc(name) + '">' + esc(label) + '</option>';
+          }).join('')
+        : '<option value="">（暂无记录）</option>';
+      // ★ 保持用户的选择；否则用**上次记住的**；再否则才用当前生产的配方。
+      //   为什么要有 localStorage：操作工选定看 B 产品，刷新一下跳回 A，
+      //   等于没得选。这个选择必须比他这次会话活得久。
+      let saved = '';
+      try { saved = localStorage.getItem('codeqc.blRecipe') || ''; } catch (_) {}
+      const want = keep || saved || d.current || '';
+      const has = Array.from(sel.options).some(function (o) { return o.value === want; });
+      sel.value = has ? want : (sel.options[0] ? sel.options[0].value : '');
+    } catch (_) { /* 配方列表失败不挡主流程 */ }
+  }
+
   async function loadBaselineBox() {
     const st = $('blStatus');
     const body = $('blBody');
     if (!st) return;
     try {
-      const b = await api('/api/baseline');
+      const rc = curBlRecipe();
+      const b = await api('/api/baseline?recipe=' + encodeURIComponent(rc));
       if (!b.found) {
-        st.textContent = '还没建过';
+        st.textContent = '这个配方还没建过';
         body.innerHTML =
           '<div class="bl-none">' +
           '没建基线时，指标只能看"是多少"，判断不了"变好还是变差"。<br>' +
-          '<span class="muted">建议先用一段时间良品，再点「看看能建什么」。</span>' +
+          '<span class="muted">建议先用一段时间良品，再点「看看能建什么」。' +
+          '不同产品要各建各的 —— 用一个产品的基线判另一个，会全线误报。</span>' +
           '</div>';
         return;
       }
@@ -964,7 +1016,10 @@
     $('modalBaseline').hidden = false;
     box.innerHTML = '统计中…';
     try {
-      const d = await api('/api/baseline/preview?limit=500');
+      const rc = curBlRecipe();
+      $('blTarget').innerHTML = '将要建立的基线属于：<b>' +
+        esc(rc || '未命名配方') + '</b>';
+      const d = await api('/api/baseline/preview?limit=500&recipe=' + encodeURIComponent(rc));
       if (!d.available) {
         box.innerHTML = '<span class="muted">' + esc(d.note || '不可用') + '</span>';
         return;
@@ -1018,7 +1073,8 @@
     btn.disabled = true;
     btn.textContent = '建立中…';
     try {
-      const r = await post('/api/baseline/build', { limit: 500, confirm: true });
+      const r = await post('/api/baseline/build',
+        { limit: 500, confirm: true, recipe: curBlRecipe() });
       res.hidden = false;
       if (!r.ok) {
         res.className = 'hint warn';
@@ -1036,6 +1092,7 @@
       // ★ 必须清缓存：loadBaseline() 有一次性缓存，
       //   不清的话建完基线，指标格还显示"无基线可比"（实测踩到）。
       detailBaseline = null;
+      await loadRecipes();
       await loadBaselineBox();
       await loadMetrics();
     } catch (e) {

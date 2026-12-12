@@ -832,3 +832,32 @@ tr.row-clickable:hover { background: var(--c-panel-2); }
   position: fixed; inset: 0; z-index: 55;
   background: rgba(4, 7, 10, .42);
 }
+
+/* ══ 配方选择 ══ */
+.bl-recipe {
+  background: var(--c-panel-2); border: 1px solid var(--c-border);
+  border-radius: 4px; color: var(--c-text); font-size: 11.5px;
+  padding: 3px 7px; font-family: inherit; max-width: 180px;
+}
+.bl-recipe:focus { outline: 2px solid rgba(61,220,151,.35); outline-offset: 1px; }
+
+/* 预览里的"给哪个配方建" */
+.bl-target {
+  font-size: 12.5px; color: var(--c-text-dim); margin-bottom: 10px;
+  padding: 8px 12px; border-radius: 4px;
+  background: var(--c-panel-2); border: 1px solid var(--c-border);
+}
+.bl-target b { color: var(--c-signal); }
+/* ★ 窄屏必须让头部换行。
+   第一版只是把下拉框压窄，结果状态文字被挤成 4 行、
+   「看看能建什么」被挤成竖排单字（实测 320px 截图）。
+   正确做法：整行 flex-wrap，让状态和时间自己占第二行。 */
+@media (max-width: 640px) {
+  .bl-head { flex-wrap: wrap; row-gap: 8px; }
+  .bl-recipe { max-width: 150px; flex: 0 1 auto; }
+  /* 状态文字允许换行，但不要被压成窄条 */
+  #blStatus { flex: 1 1 auto; min-width: 0; }
+  /* 按钮不许缩到竖排 */
+  #btnBlPreview { flex: 0 0 auto; white-space: nowrap; }
+  .bl-head .spacer { display: none; }
+}

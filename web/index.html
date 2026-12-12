@@ -143,6 +143,9 @@
       <div class="baseline-box" id="baselineBox">
         <div class="bl-head">
           <span class="bl-title">基线</span>
+          <select class="bl-recipe" id="blRecipe" title="按配方分开建基线">
+            <option value="">（未命名配方）</option>
+          </select>
           <span class="muted" id="blStatus">检查中…</span>
           <div class="spacer"></div>
           <button class="btn btn-ghost btn-sm" id="btnBlPreview">看看能建什么</button>
@@ -251,6 +254,7 @@
         </p>
       </div>
 
+      <div class="bl-target" id="blTarget"></div>
       <div class="bl-preview" id="blPreviewBody">加载中…</div>
 
       <div class="bl-choices">

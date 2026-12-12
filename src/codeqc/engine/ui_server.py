@@ -31,6 +31,19 @@ from .executor import REGISTRY, load_capability
 from .worker import Worker
 
 
+def _safe_name(s: str) -> str:
+    r"""把配方名变成安全的文件名片段。
+
+    ★ 配方名是用户填的，可能含 / \ : * ? " < > | 甚至中文。
+      直接拼进路径会：①越权写到其它目录 ②Windows 上直接失败。
+      保留中文但替换危险字符 —— 中文文件名在 Windows/Linux 都支持。
+    """
+    bad = set('\\/:*?"<>|')
+    out = "".join("_" if c in bad else c for c in str(s))
+    out = out.strip().strip(".")
+    return out[:40] or "unnamed"
+
+
 class UiState:
     """UI 服务的共享状态。"""
 
@@ -131,6 +144,39 @@ class UiState:
         except Exception as e:
             return {"available": False, "hint": str(e)}
 
+    def _current_recipe(self) -> str:
+        """当前正在用的配方名。
+
+        ★ 优先取"最近一条记录写的配方"，其次才是节点参数。
+          因为流程输入里的 recipe 优先级更高、而参数不会跟着变，
+          两者会不一致（实测：参数是「深色底」、数据里写着「浅色底」）。
+          用错配方比不判更糟 —— 会持续误报，然后人把告警关掉。
+        """
+        r = self._record()
+        if r is None:
+            return ""
+        try:
+            last = r.last_recipe()
+            if last:
+                return last
+        except Exception:
+            pass
+        try:
+            p = getattr(r, "_params", {}) or {}
+            return str(p.get("recipe") or "")
+        except Exception:
+            return ""
+
+    def _recipe_list(self) -> dict:
+        """有哪些配方可用（给建基线的下拉框）。"""
+        r = self._record()
+        if r is None:
+            return {"recipes": [], "current": ""}
+        try:
+            return {"recipes": r.recipes(30), "current": self._current_recipe()}
+        except Exception:
+            return {"recipes": [], "current": ""}
+
     def _ensure_drift(self):
         """惰性创建漂移监控。基线路径跟记录库放一起。"""
         if self.drift is not None:
@@ -139,7 +185,9 @@ class UiState:
             return None
         try:
             from ..capabilities.drift import DriftMonitor
-            self.drift = DriftMonitor(baseline_path=str(self._baseline_path()))
+            self.drift = DriftMonitor(
+                baseline_path=str(self._baseline_path()),
+                recipes_dir=str(self._baseline_path().parent))
         except Exception:
             return None
         return self.drift
@@ -158,6 +206,15 @@ class UiState:
         except Exception as e:
             return {"available": False, "hint": str(e),
                     "active": [], "active_count": 0, "critical_count": 0}
+
+    def _drift_set_recipe(self, recipe: str) -> dict:
+        """界面手动选配方。会 pin 住，不被数据自动切走。"""
+        self._ensure_drift()
+        if self.drift is None:
+            return {"ok": False, "hint": "没有基线监控"}
+        self.drift.set_recipe(recipe, explicit=True)
+        return {"ok": True, "recipe": recipe,
+                "snapshot": self.drift.snapshot()}
 
     def _drift_check(self, force: bool) -> dict:
         """手动触发一次漂移判定（调试与"立即检查"按钮用）。"""
@@ -230,8 +287,13 @@ class UiState:
         except Exception:
             return []
 
-    def _baseline_path(self) -> Path:
-        """基线文件放在**记录库旁边**。
+    def _baseline_path(self, recipe: str = "") -> Path:
+        """基线文件放在**记录库旁边**，按配方分文件。
+
+        ★ 多产品现场必须按配方分开：
+          A 产品的基线（比如深色底）拿去判 B 产品（浅色底），
+          对比度、载墨量全线偏离 → 一直告警 → 人就把告警关掉了。
+          这是"告警系统被用成摆设"的最常见起因。
 
         ★ 2026-12-11 修：原来用相对路径 ("baseline.json" / "logs/baseline.json")
           去找，而本仓库有"C 盘工作区是 D 盘目录联接"的历史问题，
@@ -240,13 +302,16 @@ class UiState:
           备份/迁移时只需要搬一个目录。
         """
         r = self._record()
+        base = Path("logs")
         if r is not None:
             dbp = getattr(r, "_path", None)
             if dbp:
-                return Path(dbp).parent / "baseline.json"
-        return Path("logs") / "baseline.json"
+                base = Path(dbp).parent
+        # 文件名带配方；空配方沿用旧名（兼容已有单基线部署）
+        name = f"baseline-{_safe_name(recipe)}.json" if recipe else "baseline.json"
+        return base / name
 
-    def _baseline(self) -> dict:
+    def _baseline(self, recipe: str = "") -> dict:
         """读基线文件。找不到就返回空 —— 前端拿不到就不显示那一列。
 
         ★ 不要在这里造一个"默认基线"。假基线会让漂移判断看起来正常，
@@ -254,22 +319,23 @@ class UiState:
         """
         try:
             from ..capabilities.baseline import Baseline
-            cand = self._baseline_path()
+            cand = self._baseline_path(recipe)
             if cand.exists():
                 b = Baseline.load(cand)
                 if b is not None:
                     return {"found": True, "file": str(cand),
+                            "recipe": recipe,
                             "built_at": b.built_at,
                             "sample_count": b.sample_count,
                             "items": {k: {"p50": v.p50, "p10": v.p10,
                                           "p90": v.p90, "n": v.n}
                                       for k, v in b.items.items()}}
-            return {"found": False, "file": str(cand)}
+            return {"found": False, "file": str(cand), "recipe": recipe}
         except Exception as e:
-            return {"found": False, "error": str(e)}
+            return {"found": False, "error": str(e), "recipe": recipe}
 
     def _build_baseline(self, limit: int, hours: int | None,
-                        confirm: bool) -> dict:
+                        confirm: bool, recipe: str = "") -> dict:
         """一键建基线。
 
         ★ 必须显式确认（confirm=true），因为这会**覆盖已有基线**。
@@ -283,7 +349,7 @@ class UiState:
             return {"ok": False, "need_confirm": True,
                     "note": "会覆盖现有基线，请确认后再执行"}
 
-        cur = self._baseline()
+        cur = self._baseline(recipe)
         # 覆盖前留一份备份 —— 建错了还能退回去
         backup = ""
         if cur.get("found"):
@@ -298,8 +364,8 @@ class UiState:
                 backup = ""
 
         try:
-            res = r.build_baseline(str(self._baseline_path()),
-                                   limit=limit, hours=hours)
+            res = r.build_baseline(str(self._baseline_path(recipe)),
+                                   limit=limit, hours=hours, recipe=recipe)
         except Exception as e:
             return {"ok": False, "note": f"建基线失败：{e}"}
         # 建完立刻让漂移监控重新加载 —— 否则要等 mtime 轮询，
@@ -405,6 +471,10 @@ class UiHandler(BaseHTTPRequestHandler):
                 only=q.get("only", [""])[0],
             ))
         if path == "/api/drift":
+            q = parse_qs(urlparse(self.path).query)
+            rc = q.get("recipe", [None])[0]
+            if rc is not None:
+                self.state._drift_set_recipe(rc)
             return self._json(200, self.state._drift_snapshot())
         if path == "/api/drift/check":
             q = parse_qs(urlparse(self.path).query)
@@ -428,7 +498,12 @@ class UiHandler(BaseHTTPRequestHandler):
         if path == "/api/baseline":
             # 详情页要显示"跟基线比差多少"。没有基线文件就返回空，
             # 前端据此隐藏那一列 —— 不能编一个假基线出来。
-            return self._json(200, self._baseline())
+            q = parse_qs(urlparse(self.path).query)
+            rc = q.get("recipe", [None])[0]
+            return self._json(200, self._baseline(
+                rc if rc is not None else self.state._current_recipe()))
+        if path == "/api/recipes":
+            return self._json(200, self.state._recipe_list())
         if path == "/api/baseline/preview":
             # 建之前先看看"会用多少件、涉及哪些指标"，不落盘
             q = parse_qs(urlparse(self.path).query)
@@ -438,7 +513,11 @@ class UiHandler(BaseHTTPRequestHandler):
             r = self.state._record()
             if r is None:
                 return self._json(200, {"available": False, "note": "没有 record 节点"})
-            rows = r.good_metric_rows(limit=max(5, min(n, 5000)), hours=hh)
+            rc = q.get("recipe", [None])[0]
+            if rc is None:
+                rc = self.state._current_recipe()
+            rows = r.good_metric_rows(limit=max(5, min(n, 5000)),
+                                      hours=hh, recipe=rc if rc else None)
             from ..capabilities.record import is_grade_key
             keys: dict[str, int] = {}
             for m in rows:
@@ -474,6 +553,9 @@ class UiHandler(BaseHTTPRequestHandler):
         if path == "/api/resume":
             w.resume()
             return self._json(200, {"ok": True, "paused": False})
+        if path == "/api/drift/recipe":
+            return self._json(200, self.state._drift_set_recipe(
+                str(body.get("recipe", ""))))
         if path == "/api/drift/ack":
             return self._json(200, self.state._drift_ack(str(body.get("key", ""))))
         if path == "/api/baseline/build":
@@ -481,10 +563,14 @@ class UiHandler(BaseHTTPRequestHandler):
             n = int(body.get("limit", 500) or 500)
             h = body.get("hours")
             confirm = body.get("confirm") in (True, 1, "1", "true", "yes")
+            rc = body.get("recipe")
+            if rc is None:
+                rc = self.state._current_recipe()
             return self._json(200, self.state._build_baseline(
                 limit=max(5, min(n, 5000)),
                 hours=int(h) if h else None,
-                confirm=confirm))
+                confirm=confirm,
+                recipe=str(rc or "")))
         if path == "/api/reload":
             # 强制重载流程（改完参数用）
             try:

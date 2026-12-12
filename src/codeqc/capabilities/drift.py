@@ -42,12 +42,54 @@ class DriftMonitor:
     # 短窗：最近多少件。用来抓突变，避免被窗口里的正常样本稀释
     short_window_n: int = 60
 
+    # 多产品：按配方找基线文件。留空则用单一 baseline.json（兼容旧部署）
+    recipes_dir: str = ""
+
     box: AlertBox = field(default_factory=AlertBox)
     _last_check: float = 0.0
+    _active_recipe: str = ""
+    _pinned: bool = False
     _last_drift_count: int = 0
     _baseline: Baseline | None = None
     _baseline_mtime: float = 0.0
     _last_result: dict = field(default_factory=dict)
+
+    # ── 配方切换 ──────────────────────────────────────────
+    def set_recipe(self, recipe: str, explicit: bool = False) -> None:
+        """切到某个配方的基线。
+
+        ★ 切配方必须重置上次检查时间并清空 active 告警：
+          旧配方残留的告警挂在新产品上，全是噪音。
+          但**不删历史** —— 记录留着，便于事后看"那段时间是 B 产品在跑"。
+        """
+        recipe = recipe or ""
+        if recipe == self._active_recipe:
+            return
+        self._active_recipe = recipe
+        # explicit=True 表示人明确指定了配方（比如界面上选了某个产品）。
+        # 此时不要再被"最近一条数据"改回去 —— 否则人想看某个产品的状态，
+        # 一刷新就被切走，功能等于不存在。
+        self._pinned = bool(explicit)
+        self.baseline_path = self._path_for(recipe)
+        self._baseline = None
+        self._baseline_mtime = 0.0
+        self._last_check = 0.0
+        self.box.active.clear()
+
+    def unpin(self) -> None:
+        """取消手动指定，回到"跟随数据"。"""
+        self._pinned = False
+
+    def _path_for(self, recipe: str) -> str:
+        if not self.recipes_dir:
+            return self.baseline_path
+        from pathlib import Path as _P
+        if not recipe:
+            return str(_P(self.recipes_dir) / "baseline.json")
+        bad = set('\\/:*?"<>|')
+        safe = "".join("_" if c in bad else c for c in str(recipe))
+        safe = safe.strip().strip(".")[:40] or "unnamed"
+        return str(_P(self.recipes_dir) / f"baseline-{safe}.json")
 
     # ── 基线加载 ──────────────────────────────────────────
     def _load_baseline(self) -> Baseline | None:
@@ -83,9 +125,25 @@ class DriftMonitor:
         checked=False 表示"还没到该判的时候"，不是出错。
         """
         now = now if now is not None else time.time()
+
+        # ★ 每次判之前核对配方：现场换产品时没人会记得"先点一下切换"。
+        #   靠外部主动调 set_recipe 一定会漏，所以在这里兜底重算。
+        try:
+            # 与 ui_server._current_recipe 同一套优先级：以数据为准
+            cur_recipe = record.last_recipe()
+            if not cur_recipe:
+                cur_recipe = str((getattr(record, "_params", {}) or {}).get("recipe") or "")
+        except Exception:
+            cur_recipe = ""
+        # ★ pinned 时不自动跟随：人手动选定了某个配方，
+        #   就该一直看那个，不要在下次刷新被数据改回去。
+        if self.recipes_dir and not self._pinned and cur_recipe != self._active_recipe:
+            self.set_recipe(cur_recipe)
+
         b = self._load_baseline()
         if b is None or not b.items:
             return {"checked": False, "reason": "no_baseline",
+                    "recipe": self._active_recipe,
                     "alerts": [], "drifts": []}
 
         # 节流：攒够样本或等够时间
@@ -115,7 +173,8 @@ class DriftMonitor:
         #   两者取更差的那个，才能既灵敏又不吵。
         try:
             cur = record.metric_latest(
-                hours=max(1, int(self.window_sec / 3600) or 1))
+                hours=max(1, int(self.window_sec / 3600) or 1),
+                recipe=self._active_recipe or None)
         except Exception as e:
             return {"checked": False, "reason": f"read_error: {e}",
                     "alerts": [], "drifts": []}
@@ -134,7 +193,8 @@ class DriftMonitor:
         # ★ 用 metric_recent_n 而不是 metric_latest(hours=1)：
         #   后者粒度最细是 1 小时，突变会被稀释一半（实测漏报过）。
         try:
-            short = record.metric_recent_n(self.short_window_n)
+            short = record.metric_recent_n(self.short_window_n,
+                                           recipe=self._active_recipe or None)
             short_vals = {k: v for k, v in short.items() if not k.startswith("_")}
             if short_vals:
                 short_drifts = b.check(short_vals)
@@ -179,6 +239,7 @@ class DriftMonitor:
             #   就判成"不可用"，徽标永远不出现 —— 而接口本身是对的，
             #   排查时容易怀疑错地方。
             "available": True,
+            "recipe": self._active_recipe,
             "has_baseline": b is not None and bool(b.items),
             "baseline_at": b.built_at if b else "",
             "baseline_samples": b.sample_count if b else 0,

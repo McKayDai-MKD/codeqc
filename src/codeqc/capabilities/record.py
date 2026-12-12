@@ -637,7 +637,40 @@ class Record(BaseCapability):
         except Exception:
             return 0
 
-    def metric_recent_n(self, n: int = 50) -> dict:
+    def last_recipe(self) -> str:
+        """最近一条记录用的配方。
+
+        ★ 这是判断"现在在做什么产品"最可靠的来源。
+          不能只看节点参数 recipe：流程输入里带的 recipe 优先级更高，
+          而参数不会跟着变 —— 实测两种来源会不一致。
+          数据上"最后一条写了什么"，才是真实现场状态。
+        """
+        try:
+            r = self._db.execute(
+                "SELECT recipe FROM judge_log ORDER BY id DESC LIMIT 1").fetchone()
+            return str((r[0] if r else "") or "")
+        except Exception:
+            return ""
+
+    def recipes(self, days: int = 30) -> list[dict]:
+        """有哪些配方，各自多少条、多少良品。
+
+        给"按配方建基线"的界面用 —— 用户得先看到有哪些产品，
+        才知道要给哪个建基线。
+        """
+        cut = time.time() - int(days) * 86400
+        try:
+            rows = self._db.execute(
+                "SELECT COALESCE(NULLIF(recipe,''),'(未命名)') AS r, "
+                "COUNT(*) AS n, SUM(CASE WHEN ok=1 THEN 1 ELSE 0 END) AS g "
+                "FROM judge_log WHERE ts >= ? GROUP BY r ORDER BY n DESC",
+                (cut,)).fetchall()
+        except Exception:
+            return []
+        return [{"recipe": r, "total": int(n or 0), "good": int(g or 0)}
+                for r, n, g in rows]
+
+    def metric_recent_n(self, n: int = 50, recipe: str | None = None) -> dict:
         """最近 N 件的指标均值。给漂移监控的"短窗"用。
 
         ★ 为什么不能只用 metric_latest(hours)：
@@ -647,10 +680,16 @@ class Record(BaseCapability):
           按件数取最近 N 件，才能真正反映"现在这一批"。
         """
         try:
-            rows = self._db.execute(
-                "SELECT metrics_json FROM judge_log "
-                "WHERE metrics_json != '' ORDER BY id DESC LIMIT ?",
-                (int(n),)).fetchall()
+            if recipe:
+                rows = self._db.execute(
+                    "SELECT metrics_json FROM judge_log "
+                    "WHERE metrics_json != '' AND recipe = ? "
+                    "ORDER BY id DESC LIMIT ?", (recipe, int(n))).fetchall()
+            else:
+                rows = self._db.execute(
+                    "SELECT metrics_json FROM judge_log "
+                    "WHERE metrics_json != '' ORDER BY id DESC LIMIT ?",
+                    (int(n),)).fetchall()
         except Exception:
             return {}
         acc: dict[str, float] = {}
@@ -676,13 +715,19 @@ class Record(BaseCapability):
         out["_n"] = cnt
         return out
 
-    def metric_latest(self, hours: int = 8) -> dict:
+    def metric_latest(self, hours: int = 8, recipe: str | None = None) -> dict:
         """最近一段时间各指标的均值 + 样本数。给"指标态势卡"用。"""
         since = time.time() - int(hours) * 3600
         try:
-            rows = self._db.execute(
-                "SELECT sum_metrics,n_metrics,total,ng FROM stat_hourly "
-                "WHERE hour >= ?", (_hour_key(since),)).fetchall()
+            if recipe:
+                rows = self._db.execute(
+                    "SELECT sum_metrics,n_metrics,total,ng FROM stat_hourly "
+                    "WHERE hour >= ? AND recipe = ?",
+                    (_hour_key(since), recipe)).fetchall()
+            else:
+                rows = self._db.execute(
+                    "SELECT sum_metrics,n_metrics,total,ng FROM stat_hourly "
+                    "WHERE hour >= ?", (_hour_key(since),)).fetchall()
         except Exception:
             return {}
         if not rows:
@@ -786,14 +831,20 @@ class Record(BaseCapability):
                 for d, t, n in rows]
 
     def good_metric_rows(self, limit: int = 500,
-                         hours: int | None = None) -> list[dict]:
+                         hours: int | None = None,
+                         recipe: str | None = None) -> list[dict]:
         """取最近一批**良品**的指标。给"一键建基线"用。
 
         ★ 只取 ok=1。混进不良品会把基线拉低 ——
           之后真出问题也报不出来，这比没有基线更危险。
+        ★ recipe 给了就只取该配方 —— 多产品现场的关键：
+          A 产品的基线不能拿去判 B 产品，否则全线误报。
         """
         where = ["ok = 1", "metrics_json != ''"]
         args: list[Any] = []
+        if recipe is not None and recipe != "":
+            where.append("recipe = ?")
+            args.append(recipe)
         if hours:
             where.append("ts >= ?")
             args.append(time.time() - int(hours) * 3600)
@@ -816,7 +867,8 @@ class Record(BaseCapability):
 
     def build_baseline(self, path: str, limit: int = 500,
                        hours: int | None = None,
-                       substrate: str = "print") -> dict:
+                       substrate: str = "print",
+                       recipe: str | None = None) -> dict:
         """从历史良品直接建基线并存盘。
 
         返回 {"ok": bool, "samples": n, "items": {...}, "note": str, "skipped": [...]}
@@ -832,12 +884,14 @@ class Record(BaseCapability):
         from .baseline import Baseline, MetricBaseline
         import numpy as np
 
-        rows = self.good_metric_rows(limit=limit, hours=hours)
+        rows = self.good_metric_rows(limit=limit, hours=hours, recipe=recipe)
         skipped: list[str] = []
         if not rows:
             return {"ok": False, "samples": 0, "items": {},
-                    "note": "没有良品记录，先跑一段生产再建基线",
-                    "skipped": []}
+                    "note": ("配方「%s」没有良品记录，先跑一段生产再建基线"
+                             % recipe) if recipe else
+                            "没有良品记录，先跑一段生产再建基线",
+                    "skipped": [], "recipe": recipe or ""}
 
         keys: dict[str, list[float]] = {}
         for m in rows:
@@ -872,13 +926,16 @@ class Record(BaseCapability):
 
         b.save(path)
         note = f"用 {len(rows)} 件良品建立"
+        if recipe:
+            note = f"配方「{recipe}」" + note
         if skipped:
             note += f"；{len(skipped)} 项样本不足已跳过"
         return {"ok": True, "samples": len(rows),
                 "items": {k: {"p50": v.p50, "p10": v.p10, "p90": v.p90, "n": v.n}
                           for k, v in b.items.items()},
                 "note": note, "skipped": skipped,
-                "file": str(path), "built_at": b.built_at}
+                "file": str(path), "built_at": b.built_at,
+                "recipe": recipe or ""}
 
     def purge(self) -> dict:
         """删过期明细。保留聚合。启动时和每天调一次。"""
