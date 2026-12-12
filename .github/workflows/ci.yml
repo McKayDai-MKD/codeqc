@@ -120,13 +120,17 @@ jobs:
           import re, sys
           html = open("web/index.html", encoding="utf-8").read()
           js = open("web/app.js", encoding="utf-8").read()
-          html_ids = set(re.findall(r'id="([^"]+)"', html))
+          # id 有两个来源：静态写死在 HTML，或由 JS 的 innerHTML 动态生成。
+          # 两者都算"存在"，否则会把动态按钮误报成缺失。
+          static_ids = set(re.findall(r'id="([^"]+)"', html))
+          dynamic_ids = set(re.findall(r'id="([^"]+)"', js))
+          available = static_ids | dynamic_ids
           js_ids = set(re.findall(r"\$\('([^']+)'\)", js))
-          missing = js_ids - html_ids
+          missing = js_ids - available
           if missing:
               print("❌ JS 引用了不存在的 DOM id:", sorted(missing))
               sys.exit(1)
-          print(f"✅ {len(html_ids)} 个 DOM id 全部对应")
+          print(f"✅ {len(available)} 个 DOM id（静态 {len(static_ids)} + 动态 {len(dynamic_ids)}）全部对应")
           PY
 
       - name: 官网资源引用
@@ -135,7 +139,12 @@ jobs:
           import re, os, sys
           html = open("site/index.html", encoding="utf-8").read()
           bad = []
-          for m in re.findall(r'(?:src|href)="((?!http|#)[^"]+)"', html):
+          for m in re.findall(r'(?:src|href)="([^"]+)"', html):
+              # 只检查本地静态资源。以下都不是磁盘文件，不能当路径查：
+              #   绝对路径 URL（/docs/... 是路由）、mailto:、tel:、http(s)、锚点、data:
+              if (m.startswith(('/', 'http', 'mailto:', 'tel:', '#', 'data:'))
+                      or ':' in m.split('/')[0]):
+                  continue
               if not os.path.exists(os.path.join("site", m)):
                   bad.append(m)
           if bad:
