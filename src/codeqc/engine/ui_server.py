@@ -188,9 +188,62 @@ class UiState:
             self.drift = DriftMonitor(
                 baseline_path=str(self._baseline_path()),
                 recipes_dir=str(self._baseline_path().parent))
+            # 告警发送：从配置文件读，读不到就只写本地日志
+            try:
+                sender = self._make_sender()
+                if sender is not None:
+                    sender.start()
+                    self.drift.sender = sender
+            except Exception:
+                pass      # 发送通道配错不能让监控起不来
         except Exception:
             return None
         return self.drift
+
+    def _alert_config_path(self) -> Path:
+        return self._baseline_path().parent / "alert.json"
+
+    def _make_sender(self):
+        """按配置文件建发送器。没有配置文件也返回一个（只写本地日志）。
+
+        ★ 永远返回一个 sender，哪怕什么都没配：
+          本地文件日志是"事后能查"的底线，不该因为没配 webhook 就丢掉。
+        """
+        from ..capabilities.alert_send import AlertSender, SenderConfig
+        cfg = SenderConfig()
+        cfg.log_path = str(self._baseline_path().parent / "alerts.jsonl")
+        p = self._alert_config_path()
+        if p.exists():
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+                for k in ("webhook_url", "webhook_type", "smtp_host",
+                          "smtp_user", "smtp_pass", "mail_from", "mail_to"):
+                    if d.get(k):
+                        setattr(cfg, k, str(d[k]))
+                if d.get("smtp_port"):
+                    cfg.smtp_port = int(d["smtp_port"])
+                if "use_ssl" in d:
+                    cfg.use_ssl = bool(d["use_ssl"])
+                if "timeout" in d:
+                    cfg.timeout = float(d["timeout"])
+            except Exception:
+                pass
+        return AlertSender(cfg)
+
+    def _alert_sender_stats(self) -> dict:
+        self._ensure_drift()
+        if self.drift is None or self.drift.sender is None:
+            return {"running": False, "configured": False}
+        st = self.drift.sender.stats()
+        st["configured"] = True
+        return st
+
+    def _alert_test(self) -> dict:
+        """发一条测试告警，验证通道是否真的通。"""
+        self._ensure_drift()
+        if self.drift is None or self.drift.sender is None:
+            return {"ok": False, "hint": "没有发送器"}
+        return self.drift.sender.test_channels()
 
     def _drift_snapshot(self) -> dict:
         """当前漂移告警状态。"""
@@ -470,6 +523,8 @@ class UiHandler(BaseHTTPRequestHandler):
                 shift=q.get("shift", [""])[0],
                 only=q.get("only", [""])[0],
             ))
+        if path == "/api/alerts/status":
+            return self._json(200, self.state._alert_sender_stats())
         if path == "/api/forecast":
             self.state._ensure_drift()
             if self.state.drift is None:
@@ -563,6 +618,8 @@ class UiHandler(BaseHTTPRequestHandler):
         if path == "/api/resume":
             w.resume()
             return self._json(200, {"ok": True, "paused": False})
+        if path == "/api/alerts/test":
+            return self._json(200, self.state._alert_test())
         if path == "/api/drift/recipe":
             return self._json(200, self.state._drift_set_recipe(
                 str(body.get("recipe", ""))))

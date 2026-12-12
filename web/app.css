@@ -891,3 +891,14 @@ tr.row-clickable:hover { background: var(--c-panel-2); }
 .dp-fc-note {
   font-size: 11px; color: var(--c-text-mute); margin-top: 5px; line-height: 1.6;
 }
+
+/* ══ 告警发送状态 ══ */
+.dp-foot {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  padding: 10px 14px; border-top: 1px solid var(--c-border);
+  font-size: 11.5px;
+}
+.dp-send { font-family: var(--mono); font-size: 11px; }
+.dp-send.ok { color: var(--c-ok); }
+.dp-send.warn { color: var(--c-warn); }
+.dp-send.bad { color: var(--c-ng); }

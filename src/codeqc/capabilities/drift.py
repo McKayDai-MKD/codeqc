@@ -50,6 +50,8 @@ class DriftMonitor:
     _active_recipe: str = ""
     _pinned: bool = False
     _record_ref: object | None = None
+    # 告警发送器（可选）。None 表示只在界面上显示
+    sender: object | None = None
     _last_drift_count: int = 0
     _baseline: Baseline | None = None
     _baseline_mtime: float = 0.0
@@ -224,6 +226,14 @@ class DriftMonitor:
 
         alerts = self.box.feed(drifts, now=now)
 
+        # 发出去。submit 是**立即返回**的（后台线程发），
+        # 网络挂了也不会卡住产线 —— 这是本模块的红线
+        if alerts and self.sender is not None:
+            try:
+                self.sender.submit(alerts)
+            except Exception:
+                pass          # 发送通道的任何问题都不能影响判定
+
         self._last_check = now
         self._last_drift_count = len(drifts)
         self._last_result = {
@@ -265,6 +275,8 @@ class DriftMonitor:
             "min_samples": self.min_samples,
             "history": [a.to_dict() for a in self.box.history[-30:]],
             "forecast": self._forecast(),
+            "sender": (self.sender.stats()
+                       if self.sender is not None else {"running": False}),
         }
 
     def _forecast(self) -> list[dict]:

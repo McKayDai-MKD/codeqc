@@ -1,0 +1,18 @@
+{
+  "_说明": "把本文件复制为 logs/alert.json（与记录库同目录）后改值。不配任何通道也能用 —— 只写 logs/alerts.jsonl。",
+  "_webhook说明": "钉钉/企微/飞书群机器人的 URL 直接粘进来，类型会自动识别；自建系统填 raw 收到的是结构化 JSON",
+  "_邮件说明": "只在 CRITICAL 级别才发邮件（见 alerting.ROUTING），避免刷屏",
+
+  "webhook_url": "",
+  "webhook_type": "auto",
+
+  "smtp_host": "",
+  "smtp_port": 465,
+  "use_ssl": true,
+  "smtp_user": "",
+  "smtp_pass": "",
+  "mail_from": "",
+  "mail_to": "",
+
+  "timeout": 10
+}

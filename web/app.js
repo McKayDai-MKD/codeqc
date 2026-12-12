@@ -908,6 +908,7 @@
         ? '上次检查：' + fmtAgo(d.last_check) + '，一切正常'
         : '还没到该检查的时候（攒够 ' + (d.min_samples || 20) + ' 件才判一次）';
       body.innerHTML = '<div class="dp-empty dp-ok">' + esc(checked) + '</div>' + fcHtml;
+      renderSenderStatus(d);
       return;
     }
 
@@ -945,6 +946,64 @@
         }
       };
     });
+  }
+
+  /* 发送状态。放在抽屉底部，一行说清楚。
+     ★ 必须显示"发出去没有"：
+       配了 webhook 但一直失败，界面上一切正常，
+       人以为告警会有人收到，其实没人收到 —— 这比没有告警更危险。 */
+  function renderSenderStatus(d) {
+    const el = $('dpFoot');
+    if (!el) return;
+    const st = d.sender || {};
+    const chans = [];
+    if (st.log) chans.push('本地日志');
+    if (st.webhook) chans.push('Webhook');
+    if (st.email) chans.push('邮件');
+    if (!chans.length) chans.push('仅屏幕');
+
+    let status, cls;
+    if (st.failed > 0 && !st.sent) {
+      status = '发不出去'; cls = 'bad';
+    } else if (st.failed > 0) {
+      status = '部分失败'; cls = 'warn';
+    } else if (st.pending > 0) {
+      status = '待发 ' + st.pending; cls = '';
+    } else {
+      status = '已发 ' + (st.sent || 0); cls = 'ok';
+    }
+    el.innerHTML =
+      '<span class="dp-send ' + cls + '">' + esc(status) + '</span>' +
+      '<span class="muted">· ' + esc(chans.join(' / ')) + '</span>' +
+      (st.dropped ? '<span class="dp-send warn">· 丢弃 ' + st.dropped + '</span>' : '') +
+      (st.last_error
+        ? '<span class="dp-send bad" title="' + esc(st.last_error) + '">· 最近一次失败</span>'
+        : '') +
+      '<div class="spacer"></div>' +
+      '<button class="btn btn-ghost btn-sm" id="btnAlertTest">通道自检</button>';
+
+    const btn = $('btnAlertTest');
+    if (btn) {
+      btn.onclick = async function () {
+        btn.disabled = true;
+        btn.textContent = '发送中…';
+        try {
+          const r = await post('/api/alerts/test', {});
+          const c = r.channels || {};
+          const parts = Object.keys(c).map(function (k) {
+            return k + (c[k] ? ' ✓' : ' ✗');
+          });
+          el.insertAdjacentHTML('afterbegin',
+            '<span class="dp-send ' + (r.ok ? 'ok' : 'bad') + '">' +
+            esc(parts.join('  ')) + '</span>');
+        } catch (e) {
+          el.insertAdjacentHTML('afterbegin',
+            '<span class="dp-send bad">自检失败：' + esc(e.message) + '</span>');
+        }
+        btn.textContent = '通道自检';
+        btn.disabled = false;
+      };
+    }
   }
 
   function fmtAgo(ts) {
