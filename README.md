@@ -259,7 +259,7 @@ python -m codeqc.engine.ui_server --pipeline pipelines/example-metal.yaml --port
 | 常驻吞吐 | **68 件/分钟** |
 | 内存 | 60 秒连续跑无增长 |
 | 断电恢复 | 升级中/切换后/运行中 三个阶段均通过 |
-| 测试 | **455 项** |
+| 测试 | **440 项** |
 
 ### 3. 诚实说明哪里不行
 
@@ -624,7 +624,7 @@ codeqc grading --only dpm
 
 ### 已完成（v0.1.0）
 
-- 七层架构 + 10 个能力单元，455 项测试
+- 七层架构 + 11 个可编排的能力单元，440 项测试
 - 三块界面（生产 / 统计 / 参数），零安装
 - Modbus TCP、PLC 线圈触发、SQLite 归档
 - 守护进程：原子升级、断电三阶段回滚、遥测
@@ -718,7 +718,7 @@ nodes:
 ```bash
 pip install -e ".[full]" pytest
 
-# 275 项，约 16 秒（不需要 OCR 模型）
+# 440 项，约 35 秒（不需要 OCR 模型）
 pytest tests/
 
 # 单个模块
@@ -729,7 +729,7 @@ pytest tests/test_drift.py -v
 
 | 类型 | 数量 | 跑法 | 为什么分开 |
 |---|---|---|---|
-| pytest 风格 | 275 项 | `pytest tests/` | 快，可并行，CI 用这个 |
+| pytest 风格 | 440 项 | `pytest tests/` | 快，可并行，CI 用这个 |
 | 脚本式 | 17 个文件 | `bash runall.sh` 或 `python tests/xxx.py` | 需要独立进程 + 固定执行顺序（起服务、占端口、改环境变量） |
 
 `tests/conftest.py` 会自动识别脚本式文件并排除出 pytest 收集，
@@ -780,7 +780,7 @@ pytest tests/test_drift.py -v
 
 ## 已知的边界
 
-这套东西在虚拟机里跑过 455 项断言（16 个套件），**但没在真实产线上跑过一分钟**。
+这套东西跑过 440 项自动化测试，**但没在真实产线上跑过一分钟**。
 
 如果你打算用，建议先做一件事：**拿你自己的图跑一遍 `codeqc run`，看结果对不对。**
 这比看文档有用。

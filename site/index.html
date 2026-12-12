@@ -115,7 +115,8 @@
           <a href="#arch"><b>架构</b><span>七层，换硬件只改一层</span></a>
           <a href="#quality"><b>质量量化</b><span>八维指标与 ISO 分档</span></a>
           <a href="#verifier"><b>验码器</b><span>合规等级谁出</span></a>
-          <a href="#maintenance"><b>部署维护</b><span>基线、漂移、多久维护</span></a>
+          <a href="#start"><b>部署形态</b><span>五档：试用 → 多车间</span></a>
+          <a href="#maintenance"><b>维护与漂移</b><span>基线、光源老化、多久查一次</span></a>
           <a href="#support"><b>协议硬件</b><span>Modbus / PLC / 板型</span></a>
         </div>
       </div>
@@ -175,7 +176,7 @@
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 2l8 6-8 6z"/>
           </svg>
-          三步跑起来
+          选档开始
         </a>
         <a class="btn btn-ghost" href="#arch">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
@@ -265,7 +266,7 @@
     </div>
     <div class="metric">
       <div class="m-k">自动化测试</div>
-      <div class="m-v">275<span class="unit">项</span></div>
+      <div class="m-v">440<span class="unit">项</span></div>
       <div class="m-n">pytest 秒级跑完 · 另有 17 个脚本式</div>
     </div>
     <div class="metric">
@@ -810,12 +811,12 @@
       <div class="road-col done">
         <div class="road-h"><span class="rm-tag ok">已完成</span><span class="rm-v">v0.1.0</span></div>
         <ul>
-          <li>七层架构 + 17 个能力单元</li>
+          <li>七层架构 + 11 个可编排的能力单元</li>
           <li>三块界面（生产 / 统计 / 参数）</li>
           <li>Modbus TCP、PLC 线圈触发</li>
           <li>SQLite 归档，双表设计</li>
           <li>守护进程：原子升级、断电回滚</li>
-          <li>275 项 pytest + 17 个脚本式测试</li>
+          <li>440 项 pytest + 17 个脚本式测试</li>
         </ul>
       </div>
 
@@ -1355,13 +1356,86 @@
 <section class="sec" id="start">
   <div class="wrap">
     <div class="sec-head">
-      <span class="sec-kicker">Quick Start</span>
-      <h2>三步，十分钟内看到 OK</h2>
+      <span class="sec-kicker">Getting Started</span>
+      <h2>先选档，再装</h2>
       <p>
-        不需要相机、不需要 PLC。<code>simulator</code> 后端会循环喂图片，
-        先把整条链路跑通，再接真设备。
+        这是一个开源项目，会被人装到完全不同的场景里：笔记本试用、单工位生产、
+        多工位汇总、多车间分层、全内网离线。<b>选错档，第一步就会卡住。</b>
       </p>
     </div>
+
+    <!-- ══ 五档卡片 ══ -->
+    <div class="pf-grid">
+      <div class="pf-card on">
+        <div class="pf-top"><span class="pf-key">L0</span><span class="pf-tag">试用</span></div>
+        <div class="pf-name">笔记本 / POC</div>
+        <div class="pf-req">只要 <b>Python 3.9+</b></div>
+        <ul class="pf-sac">
+          <li>无 MySQL（数据在单文件里）</li>
+          <li>无 Docker</li>
+          <li>无多工位汇总</li>
+        </ul>
+        <div class="pf-when">要接真产线 → L1</div>
+      </div>
+      <div class="pf-card">
+        <div class="pf-top"><span class="pf-key">L1</span><span class="pf-tag">单工位</span></div>
+        <div class="pf-name">一条产线 · 无人值守</div>
+        <div class="pf-req"><b>Docker + Compose</b></div>
+        <ul class="pf-sac">
+          <li>无多工位汇总</li>
+          <li>无集中管理后台</li>
+        </ul>
+        <div class="pf-when">工位 ≥ 2 → L2</div>
+      </div>
+      <div class="pf-card">
+        <div class="pf-top"><span class="pf-key">L2</span><span class="pf-tag">多工位</span></div>
+        <div class="pf-name">全厂一个看板</div>
+        <div class="pf-req">L1 + <b>一台上位机</b></div>
+        <ul class="pf-sac">
+          <li>上位机是单点</li>
+          <li>（但不影响产线检测）</li>
+        </ul>
+        <div class="pf-when">跨车间 → L3</div>
+      </div>
+      <div class="pf-card">
+        <div class="pf-top"><span class="pf-key">L3</span><span class="pf-tag">多车间</span></div>
+        <div class="pf-name">分层：车间级 + 厂级</div>
+        <div class="pf-req">L2 + <b>分层部署</b></div>
+        <ul class="pf-sac">
+          <li>部署复杂</li>
+          <li>要专职运维</li>
+        </ul>
+        <div class="pf-when">再往上接 MES</div>
+      </div>
+      <div class="pf-card">
+        <div class="pf-top"><span class="pf-key">L4</span><span class="pf-tag">离线</span></div>
+        <div class="pf-name">内网禁外网</div>
+        <div class="pf-req"><b>离线镜像包</b></div>
+        <ul class="pf-sac">
+          <li>拿不到在线更新</li>
+          <li>镜像体积大</li>
+        </ul>
+        <div class="pf-when">开放外网后可换在线</div>
+      </div>
+    </div>
+
+    <div class="pf-pick">
+      <span class="pf-pick-k">不知道自己该装哪档？</span>
+      <pre style="margin:0"><span class="p">codeqc profiles</span> --devices 5</pre>
+      <span class="pf-pick-n">它会告诉你装什么、牺牲什么、什么时候该升级。</span>
+    </div>
+
+    <div class="pf-wall">
+      <b>低档功能不减。</b>L0 和 L3 跑的是 <b>完全相同的检测逻辑、相同的八维质量、相同的告警</b>。
+      区别只在存储和部署方式 —— L0 用 SQLite 一张文件，L1 以上用 MySQL + Redis + Docker。
+    </div>
+
+    <!-- ══ L0 三步 ══ -->
+    <h3 class="sub-h">L0 · 十分钟内看到 OK</h3>
+    <p class="lead-note" style="margin-bottom:16px">
+      不需要相机、不需要 PLC、不需要数据库。<code>simulator</code> 后端循环喂图片，
+      先把整条链路跑通，再接真设备。
+    </p>
 
     <div class="steps">
       <div class="step">
@@ -1376,7 +1450,19 @@
 
       <div class="step">
         <div class="step-h">
-          <span class="step-n">2</span><span class="t">跑一个示例流程</span>
+          <span class="step-n">2</span><span class="t">先跑测试确认环境</span>
+          <span class="d">约 16 秒</span>
+        </div>
+<pre><span class="p">pip install</span> pytest
+<span class="p">pytest tests/</span> -q
+
+<span class="c"># 440 passed, 3 skipped</span>
+<span class="c"># 跑不动说明环境有问题，别急着往下走</span></pre>
+      </div>
+
+      <div class="step">
+        <div class="step-h">
+          <span class="step-n">3</span><span class="t">跑一次流程</span>
           <span class="d">首帧约 4 秒</span>
         </div>
 <pre><span class="p">codeqc run</span> pipelines/example-metal.yaml
@@ -1390,24 +1476,58 @@
 
       <div class="step">
         <div class="step-h">
-          <span class="step-n">3</span><span class="t">打开界面</span>
+          <span class="step-n">4</span><span class="t">打开界面</span>
           <span class="d">浏览器 :8080</span>
         </div>
-<pre><span class="p">python -m</span> codeqc.engine.ui_server \
-  <span class="p">--pipeline</span> pipelines/example-metal.yaml
+<pre><span class="p">codeqc serve</span> --port 8080
 
-<span class="c"># 界面已启动： http://127.0.0.1:8080</span></pre>
+<span class="c"># 界面： http://127.0.0.1:8080</span>
+<span class="c"># 存活： /healthz   就绪： /api/readiness</span></pre>
+      </div>
+    </div>
+
+    <!-- ══ L1 起 ══ -->
+    <h3 class="sub-h" style="margin-top:44px">L1 以上 · Docker 部署</h3>
+    <p class="lead-note" style="margin-bottom:16px">
+      MySQL + Redis + 检测主程序 + 守护进程，四个容器。
+      <b>断电重启能自己起来</b>，这是和生产环境的第一个区别。
+    </p>
+
+    <div class="steps">
+      <div class="step">
+        <div class="step-h">
+          <span class="step-n">1</span><span class="t">配密码</span>
+          <span class="d">两个，别用默认值</span>
+        </div>
+<pre><span class="p">cp</span> .env.example .env
+<span class="p">vi</span> .env    <span class="c"># 改 MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD</span></pre>
       </div>
 
       <div class="step">
         <div class="step-h">
-          <span class="step-n">4</span><span class="t">跑测试确认环境</span>
-          <span class="d">约 6 分钟</span>
+          <span class="step-n">2</span><span class="t">建目录给权限</span>
+          <span class="d">容器以 uid 1000 跑</span>
         </div>
-<pre><span class="p">bash</span> runall.sh
-
-<span class="c"># 全部套件通过 ✅  (17 个文件)</span></pre>
+<pre><span class="p">mkdir -p</span> data/{mysql,redis,logs,images,baseline,pipelines}
+<span class="p">sudo chown -R</span> 1000:1000 data/logs data/images data/baseline</pre>
       </div>
+
+      <div class="step">
+        <div class="step-h">
+          <span class="step-n">3</span><span class="t">起来并验四条</span>
+          <span class="d">首次约 60 秒</span>
+        </div>
+<pre><span class="p">docker compose up -d</span>
+<span class="p">curl</span> localhost:8080/healthz      <span class="c"># {"ok":true}</span>
+<span class="p">curl</span> localhost:8080/api/readiness <span class="c"># {"ready":true}</span>
+<span class="p">docker compose ps</span>                <span class="c"># 三个 healthy</span></pre>
+      </div>
+    </div>
+
+    <div class="pf-wall" style="border-color:rgba(255,180,60,.3)">
+      <b style="color:var(--c-warn)">装完必须做一次断电测试。</b>
+      不是停服务，是<b>直接拔电</b>。插回去后看容器能不能自动起来、数据库有没有坏、
+      最后的数据还在不在。这一条只有实测能验证。
     </div>
 
     <p style="margin-top:22px;font-size:13.5px;color:var(--c-dim)">
@@ -1474,7 +1594,7 @@
     </div>
 
     <p style="margin-top:16px;font-size:12.5px;color:var(--c-faint);font-family:var(--mono)">
-      注：<code>pytest tests/</code> 一项命令跑完 275 项（约 16 秒）；
+      注：<code>pytest tests/</code> 一项命令跑完 440 项（约 35 秒）；
       另有 17 个需要独立进程的脚本式测试，用 <code>bash runall.sh</code> 跑。
       数字不与机器绑定，但会随输入图分辨率变化。
     </p>
@@ -1522,7 +1642,7 @@
         不必相信这份文档。clone 下来跑四条命令，<b>其中两条不需要装 2GB 的 OCR 模型</b>：
       </p>
       <pre style="margin:0 0 12px;padding:12px 14px;background:var(--c-void);border:1px solid var(--c-line);border-radius:5px;overflow-x:auto;font-size:12px;line-height:1.9;color:var(--c-text)"><code>pip install -e . pytest &amp;&amp; pytest tests/ -q
-<span style="color:var(--c-dim)">  → 275 passed，16 秒。跑不动说明我们连测试都是摆设。</span>
+<span style="color:var(--c-dim)">  → 440 passed，35 秒。跑不动说明我们连测试都是摆设。</span>
 
 codeqc quality examples/sample-box.jpg
 <span style="color:var(--c-dim)">  → 五项有值、三项标"缺输入"并说明缺什么。不给假的分。</span>
