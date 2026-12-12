@@ -146,7 +146,11 @@
       }
       list.innerHTML = evs.map((e) =>
         '<div class="ev ev-clickable" data-ts="' + esc(e.ts || '') + '">' +
-          '<span class="ev-time">' + e.ts + '</span>' +
+          // ★ 这一列只有 60px，放不下 "2026-12-12 11:53:57"（会被压成 3 行）。
+          //   事件流看的是"刚发生的"，日期是冗余的 —— 只显示时分秒，
+          //   完整时间放 title 里，需要时悬停看。
+          '<span class="ev-time" title="' + esc(e.ts || '') + '">' +
+            esc(fmtClock(e.ts)) + '</span>' +
           '<span class="ev-tag ' + (e.ok ? 'ok' : 'ng') + '">' +
             (e.ok ? 'OK' : 'NG') + '</span>' +
           '<span class="ev-reason">' + esc(e.reason || '') + '</span>' +
@@ -568,8 +572,12 @@
     $('driftPanel').hidden = !open;
     $('driftScrim').hidden = !open;
     if (open) {
-      pollDrift();
+      // ★ 打开就一定渲染，不等 pollDrift 回来再说。
+      //   之前的写法只在 pollDrift 成功后才用 driftCache 渲染，
+      //   而徽标隐藏（无告警）时用户根本点不到，等于
+      //   "没告警就看不了基线状态和预测" —— 恰恰是最该确认"一切正常"的时候。
       if (driftCache) renderDriftPanel(driftCache);
+      pollDrift();
     }
   }
   $('driftBadge').onclick = function () {
@@ -789,11 +797,22 @@
           '</div>';
       }).join('');
 
-      // 走势说明：清楚样本量，避免"看着有走势其实是空档"
+      // ★ 走势窗口要说清楚，并且跟上面的时间范围联动。
+      //   实测踩到：默认本班 8 小时只有 9 个点，光源老化（-1%/时）
+      //   在 8 小时里只掉 0.7%，看上去"很稳"，实际已经在坏了。
+      //   用户不知道走势只覆盖 8 小时，就会误判"没问题"。
       const n = (trend.series || []).length;
+      const winTxt = curHours >= 24
+        ? (curHours / 24) + ' 天'
+        : curHours + ' 小时';
       $('metricTrendHint').textContent = n
-        ? n + ' 个小时点'
+        ? '最近 ' + winTxt + '，' + n + ' 个小时点'
         : '还没有足够的历史点';
+      // 窗口太短时提示一句，避免"看着很稳"的错觉
+      if (curHours < 72 && n > 2) {
+        $('metricTrendHint').innerHTML +=
+          ' <span class="mt-hint-warn">· 慢速老化需要看 3 天以上</span>';
+      }
       /* ★ 走势行不能机械取前 6 个。
          实测：照明水平明明是唯一在动的指标，却因为排第 7 被切掉，
          剩下的 6 条全是"水平直线"——恰好把最该看的信息藏了。
@@ -872,17 +891,27 @@
 
   function renderDriftBadge(d) {
     const el = $('driftBadge');
-    if (!d.available || !d.active_count) {
-      el.hidden = true;
-      return;
-    }
+    // ★ 不能"没告警就彻底隐藏"。
+    //   隐藏之后用户点不到抽屉 —— 而"确认一切正常"恰恰是最常见的使用场景
+    //   （尤其是想知道"还有多久要换光源"的时候）。
+    //   改成：无告警显示中性「指标正常」，有告警才变橙/红。
     el.hidden = false;
     el.classList.toggle('crit', d.critical_count > 0);
-    // ★ 文案必须区分"总共有几条"和"其中几条严重"。
-    //   第一版写成 count + ' 严重'，2 条里只有 1 条严重却显示"2 严重"，
-    //   会让人误判紧急程度。
-    let t = d.active_count + ' 项漂移';
-    if (d.critical_count > 0) t += '（' + d.critical_count + ' 严重）';
+    el.classList.toggle('warn', d.active_count > 0 && !d.critical_count);
+    el.classList.toggle('idle', !d.active_count);
+
+    let t;
+    if (d.active_count) {
+      // ★ 文案必须区分"总共有几条"和"其中几条严重"。
+      //   第一版写成 count + ' 严重'，2 条里只有 1 条严重却显示"2 严重"，
+      //   会让人误判紧急程度。
+      t = d.active_count + ' 项漂移';
+      if (d.critical_count > 0) t += '（' + d.critical_count + ' 严重）';
+    } else if (d.forecast && d.forecast.length) {
+      t = '指标正常 · 1 项待关注';
+    } else {
+      t = '指标正常';
+    }
     $('driftBadgeText').textContent = t;
   }
 
@@ -1046,6 +1075,25 @@
     const v = ratio * 100;
     if (Math.abs(v) < 0.05) return '持平';
     return (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+  }
+
+  /* 从 "YYYY-MM-DD HH:MM:SS" 或时间戳里取出时分秒。 */
+  function fmtClock(ts) {
+    if (!ts) return '--:--';
+    const s = String(ts);
+    const m = s.match(/(\d{2}:\d{2}:\d{2})$/);
+    if (m) return m[1];
+    // 纯数字（unix 秒/毫秒）
+    const n = Number(s);
+    if (!isNaN(n) && n > 0) {
+      const d = new Date(n > 1e12 ? n : n * 1000);
+      if (!isNaN(d.getTime())) {
+        return String(d.getHours()).padStart(2,'0') + ':' +
+               String(d.getMinutes()).padStart(2,'0') + ':' +
+               String(d.getSeconds()).padStart(2,'0');
+      }
+    }
+    return s.slice(-8);
   }
 
   function fmtAgo(ts) {

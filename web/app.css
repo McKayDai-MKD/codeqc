@@ -564,11 +564,21 @@ tr.row-clickable:hover { background: var(--c-panel-2); }
    每格 = 名称 / 当前值 / 与基线差 / 迷你走势。
    颜色只用三种，对应"是否越界"，不用来区分指标本身。
    ══════════════════════════════════════════════════════════ */
+/* ★ 用固定列数而不是 auto-fill。
+   auto-fill + minmax(150px,1fr) 在 1080px 里正好塞 7 个，
+   第 8 个（照明水平）单独掉到第二行左侧，看着像排版坏了。
+   8 个指标按 4 列两行排，任何时候都整齐。 */
 .metric-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(4, 1fr);
   gap: 10px;
   margin-bottom: 18px;
+}
+@media (max-width: 900px) {
+  .metric-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 640px) {
+  .metric-grid { grid-template-columns: repeat(2, 1fr); }
 }
 .metric-cell {
   padding: 11px 13px 9px;
@@ -649,7 +659,6 @@ tr.row-clickable:hover { background: var(--c-panel-2); }
 .hist-pager .btn[disabled] { opacity: .38; cursor: not-allowed; }
 
 @media (max-width: 640px) {
-  .metric-grid { grid-template-columns: repeat(2, 1fr); }
   .mt-row { grid-template-columns: 88px 1fr auto; }
   .hf select { min-width: 100px; }
 }
@@ -743,6 +752,10 @@ tr.row-clickable:hover { background: var(--c-panel-2); }
   color: var(--c-warn); font: inherit; font-size: 12px; font-weight: 600;
   transition: background .14s, border-color .14s;
 }
+/* ★ 同 .drift-panel：display:inline-flex 会压过 HTML hidden 的 display:none，
+   没告警时徽标会显示成一个空的橙色框（实测截图确认）。
+   这是本项目第 3 个同类问题，凡是给了 display 的元素都要补 [hidden]。 */
+.drift-badge[hidden] { display: none; }
 .drift-badge:hover { background: rgba(255, 180, 60, .18); border-color: rgba(255,180,60,.6); }
 .drift-badge.crit {
   background: rgba(255, 80, 80, .12);
@@ -775,6 +788,14 @@ tr.row-clickable:hover { background: var(--c-panel-2); }
   border-radius: 7px;
   box-shadow: 0 20px 56px rgba(0, 0, 0, .72);
 }
+/* ★ 必须显式写 [hidden]：
+   上面的 .drift-panel 用了 display:flex，而 flex 会**压过** HTML hidden
+   属性的默认 display:none —— 结果是页面一打开抽屉就挂在那里，
+   正好挡住右侧的合格率/节拍。项目里 .modal[hidden] 和 .page[hidden]
+   都写了，唯独这里漏了。 */
+.drift-panel[hidden] { display: none; }
+.drift-scrim[hidden] { display: none; }
+
 .dp-head {
   display: flex; align-items: center; gap: 9px;
   padding: 12px 14px; border-bottom: 1px solid var(--c-border);
@@ -915,4 +936,41 @@ tr.row-clickable:hover { background: var(--c-panel-2); }
 @media (max-width: 640px) {
   .mt-row { grid-template-columns: 76px 1fr auto; }
   .mt-delta { display: none; }
+}
+
+/* ══ hidden 属性兜底 ══
+   ★ 本项目踩了 3 次同类问题：给元素写了 display:flex/inline-flex 之后，
+     HTML 的 hidden 属性就失效了（hidden 只是 UA 样式的 display:none，
+     优先级最低，任何作者样式的 display 都会压过它）。
+
+     表现：页面一打开，抽屉/徽标就挂在那里挡着内容。
+     这类问题在开发时几乎发现不了（因为通常你是在"要用它"的时候打开页面），
+     但用户每次打开都会看到。
+
+     这条规则放在最后并带 !important，作为全局兜底。
+     加了它之后，以后再给某个元素写 display 也不会踩这个坑。 */
+[hidden] { display: none !important; }
+
+/* 走势窗口提示：短窗口看慢速老化会误判"很稳"，要给出提醒 */
+.mt-hint-warn { color: var(--c-warn); font-size: 10.5px; }
+
+/* 无告警时的徽标：中性灰，只作为"查看状态"的入口。
+   ★ 不能隐藏 —— 隐藏了用户就没法主动查看预测和基线状态。 */
+.drift-badge.idle {
+  background: transparent;
+  border-color: var(--c-border);
+  color: var(--c-text-mute);
+  font-weight: 500;
+}
+.drift-badge.idle:hover {
+  background: var(--c-panel-2);
+  border-color: var(--c-text-mute);
+  color: var(--c-text-dim);
+}
+/* idle 状态下小圆点不闪 —— 没事情发生，不该抢注意力 */
+.drift-badge.idle .db-dot { animation: none; opacity: .5; }
+.drift-badge.warn {
+  background: rgba(255, 180, 60, .10);
+  border-color: rgba(255, 180, 60, .38);
+  color: var(--c-warn);
 }
