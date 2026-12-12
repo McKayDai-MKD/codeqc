@@ -49,10 +49,22 @@ class DriftMonitor:
     _last_check: float = 0.0
     _active_recipe: str = ""
     _pinned: bool = False
+    _record_ref: object | None = None
     _last_drift_count: int = 0
     _baseline: Baseline | None = None
     _baseline_mtime: float = 0.0
     _last_result: dict = field(default_factory=dict)
+
+    def __post_init__(self):
+        """构造时就把基线路径定下来。
+
+        ★ 之前只在 set_recipe() 里设 baseline_path，
+          于是"没有配方"的场景（单产品、或还没跑过数据）
+          baseline_path 是空的 → _load_baseline() 永远返回 None
+          → 预测和漂移全都不工作，而且不报错（实测踩到）。
+        """
+        if self.recipes_dir and not self.baseline_path:
+            self.baseline_path = self._path_for(self._active_recipe)
 
     # ── 配方切换 ──────────────────────────────────────────
     def set_recipe(self, recipe: str, explicit: bool = False) -> None:
@@ -125,6 +137,7 @@ class DriftMonitor:
         checked=False 表示"还没到该判的时候"，不是出错。
         """
         now = now if now is not None else time.time()
+        self._record_ref = record      # snapshot 的预测要用
 
         # ★ 每次判之前核对配方：现场换产品时没人会记得"先点一下切换"。
         #   靠外部主动调 set_recipe 一定会漏，所以在这里兜底重算。
@@ -251,7 +264,33 @@ class DriftMonitor:
             "pending": max(0, self.min_samples - self._last_pending_hint()),
             "min_samples": self.min_samples,
             "history": [a.to_dict() for a in self.box.history[-30:]],
+            "forecast": self._forecast(),
         }
+
+    def _forecast(self) -> list[dict]:
+        """提前说"还有多久会越界"。
+
+        ★ 只在有基线、且序列够长时才算。
+          没有基线就没有容差边界，谈不上"多久会越界"。
+        """
+        b = self._load_baseline()
+        if b is None or not b.items:
+            return []
+        rec = getattr(self, "_record_ref", None)
+        if rec is None:
+            return []
+        try:
+            from .forecast import forecast_all
+            trend = rec.metric_trend(hours=72)
+            series = trend.get("series") or []
+            # 用**短窗真实值**校准，并排除已经超容差的指标
+            # （那些在告警里，不该再出现"未来会超"）
+            cur = rec.metric_recent_n(self.short_window_n,
+                                      recipe=self._active_recipe or None)
+            marked = {k for k in self.box.active}
+            return forecast_all(series, b, current=cur, skip=marked)
+        except Exception:
+            return []
 
     def _last_pending_hint(self) -> int:
         r = self._last_result

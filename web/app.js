@@ -872,11 +872,42 @@
     }
 
     const act = d.active || [];
+    const fc = d.forecast || [];
+
+    // ★ 预测和告警必须分开放、分开说。
+    //   混在一起会让人以为"已经在报警了"，然后去处理一个还没发生的事；
+    //   而真正的告警反而被淹在下面。
+    let fcHtml = '';
+    if (fc.length) {
+      fcHtml = '<div class="dp-fc-head">提前预警 · 还没超标，但照这个走势会超</div>' +
+        fc.slice(0, 4).map(function (f) {
+          const name = METRIC_NAMES[f.key] || f.key;
+          const cur = (f.drift * 100).toFixed(1);
+          // ★ 永远给区间，不给单点。单点会被当成承诺
+          let span;
+          if (f.days_low >= 1) {
+            span = '约 ' + f.days_low.toFixed(1) + '~' + f.days_high.toFixed(1) + ' 天';
+          } else {
+            span = '约 ' + Math.max(1, Math.round(f.hours_low)) + '~' +
+                   Math.round(f.hours_high) + ' 小时';
+          }
+          const conf = f.confidence === 'high' ? '较可信'
+            : f.confidence === 'medium' ? '中等' : '粗略';
+          return '<div class="dp-fc">' +
+            '<div class="dp-fc-title">' + esc(name) +
+              ' <span class="dp-fc-drift">当前 ' + cur + '%</span></div>' +
+            '<div class="dp-fc-time">' + span + ' 后到容差边界 ' +
+              '<span class="dp-fc-conf">' + conf + '</span></div>' +
+            '<div class="dp-fc-note">按最近 72 小时的走势外推，只是估计，不是预测。</div>' +
+            '</div>';
+        }).join('');
+    }
+
     if (!act.length) {
       const checked = d.last_check
         ? '上次检查：' + fmtAgo(d.last_check) + '，一切正常'
         : '还没到该检查的时候（攒够 ' + (d.min_samples || 20) + ' 件才判一次）';
-      body.innerHTML = '<div class="dp-empty dp-ok">' + esc(checked) + '</div>';
+      body.innerHTML = '<div class="dp-empty dp-ok">' + esc(checked) + '</div>' + fcHtml;
       return;
     }
 
@@ -898,7 +929,7 @@
           '<button class="btn btn-ghost btn-sm" data-ack="' + esc(a.key) + '">我看到了</button>' +
         '</div>' +
         '</div>';
-    }).join('');
+    }).join('') + fcHtml;
 
     // 绑定"我看到了"
     body.querySelectorAll('[data-ack]').forEach(function (btn) {

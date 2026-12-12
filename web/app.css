@@ -861,3 +861,33 @@ tr.row-clickable:hover { background: var(--c-panel-2); }
   #btnBlPreview { flex: 0 0 auto; white-space: nowrap; }
   .bl-head .spacer { display: none; }
 }
+
+/* ══ 提前预警（预测） ══
+   ★ 视觉上必须和告警区分开：
+     告警是红/橙实底边框，预测是虚线 + 青色，
+     因为它"还没发生"，不该抢告警的注意力。 */
+.dp-fc-head {
+  font-size: 10.5px; font-family: var(--mono); letter-spacing: .05em;
+  color: var(--c-info); text-transform: uppercase;
+  padding: 4px 2px 2px;
+}
+.dp-fc {
+  padding: 10px 13px; border-radius: 5px;
+  border: 1px dashed rgba(90, 180, 255, .35);
+  background: rgba(90, 180, 255, .04);
+}
+.dp-fc-title { font-size: 12.5px; font-weight: 600; color: var(--c-text); }
+.dp-fc-drift {
+  font-family: var(--mono); font-size: 11px; font-weight: 400;
+  color: var(--c-text-dim); margin-left: 5px;
+}
+.dp-fc-time {
+  font-size: 12.5px; color: var(--c-info); margin-top: 4px;
+}
+.dp-fc-conf {
+  font-size: 10px; padding: 1px 5px; border-radius: 2px;
+  background: rgba(90,180,255,.14); margin-left: 4px;
+}
+.dp-fc-note {
+  font-size: 11px; color: var(--c-text-mute); margin-top: 5px; line-height: 1.6;
+}

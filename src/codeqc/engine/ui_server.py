@@ -470,6 +470,16 @@ class UiHandler(BaseHTTPRequestHandler):
                 shift=q.get("shift", [""])[0],
                 only=q.get("only", [""])[0],
             ))
+        if path == "/api/forecast":
+            self.state._ensure_drift()
+            if self.state.drift is None:
+                return self._json(200, {"available": False, "items": []})
+            try:
+                return self._json(200, {"available": True,
+                                        "items": self.state.drift._forecast()})
+            except Exception as e:
+                return self._json(200, {"available": False,
+                                        "items": [], "hint": str(e)})
         if path == "/api/drift":
             q = parse_qs(urlparse(self.path).query)
             rc = q.get("recipe", [None])[0]
