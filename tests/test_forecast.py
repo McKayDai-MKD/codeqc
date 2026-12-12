@@ -223,3 +223,27 @@ def test_monitor_sets_baseline_path_on_init(tmp_path):
     m = DriftMonitor(recipes_dir=str(tmp_path))
     assert m.baseline_path, "构造后 baseline_path 是空的"
     assert str(tmp_path) in m.baseline_path
+
+
+# ── 走势展示：动的才占版面 ──────────────────────────────
+def test_changed_metric_ranks_first(base):
+    """变化最大的指标要排在最前。
+
+    ★ 前端走势区按"变化幅度"排序，不是按后端返回顺序。
+      实测踩到：照明水平是唯一在动的（-8.8%），
+      却因为排在第 7 位被 slice(0,6) 切掉，
+      剩下 6 条全是水平直线 —— 恰好把最该看的信息藏了。
+
+      这里从预测的角度确认"能算出照明在动"，
+      前端的选择逻辑见 app.js 的 withPts.sort。
+    """
+    s = []
+    for i in range(20):
+        s.append({"hour": f"h{i}", "n": 50, "metrics": {
+            "contrast_pcs": 0.86,                                # 完全不动
+            "illumination_level": 210 * (1 - 0.00125 * i),       # 在动
+        }})
+    out = forecast_all(s, base)
+    keys = [x["key"] for x in out]
+    assert "illumination_level" in keys, "照明在下降却没算出预测"
+    assert "contrast_pcs" not in keys, "没变化的指标不该进预测"

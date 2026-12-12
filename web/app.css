@@ -902,3 +902,17 @@ tr.row-clickable:hover { background: var(--c-panel-2); }
 .dp-send.ok { color: var(--c-ok); }
 .dp-send.warn { color: var(--c-warn); }
 .dp-send.bad { color: var(--c-ng); }
+
+/* 走势行：给足宽度让细微变化看得出来 */
+.mt-row { grid-template-columns: 120px 1fr auto; }
+.mt-delta {
+  font-size: 10.5px; color: var(--c-text-dim); margin-left: 6px;
+}
+.mt-flat {
+  font-size: 11px; color: var(--c-text-mute); margin-top: 4px;
+  padding-left: 2px; line-height: 1.6;
+}
+@media (max-width: 640px) {
+  .mt-row { grid-template-columns: 76px 1fr auto; }
+  .mt-delta { display: none; }
+}

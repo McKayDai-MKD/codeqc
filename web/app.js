@@ -794,20 +794,54 @@
       $('metricTrendHint').textContent = n
         ? n + ' 个小时点'
         : '还没有足够的历史点';
-      $('metricTrend').innerHTML = dims.slice(0, 6).map(function (k) {
+      /* ★ 走势行不能机械取前 6 个。
+         实测：照明水平明明是唯一在动的指标，却因为排第 7 被切掉，
+         剩下的 6 条全是"水平直线"——恰好把最该看的信息藏了。
+         改成：按"变化幅度"排序，动的排前面；不动的压到最后并标出来。 */
+      const withPts = dims.map(function (k) {
         const pts = (trend.series || []).map(function (x) {
           return { h: x.hour, v: (x.metrics && x.metrics[k]) };
         }).filter(function (x) { return typeof x.v === 'number'; });
-        if (pts.length < 2) return '';
+        if (pts.length < 2) return null;
+        const vs = pts.map(function (x) { return x.v; });
+        const lo = Math.min.apply(null, vs);
+        const hi = Math.max.apply(null, vs);
+        // 相对变化幅度：用极差 / 均值，避免不同量纲不可比
+        const mid = (lo + hi) / 2 || 1;
+        return { k: k, pts: pts, lo: lo, hi: hi, span: Math.abs(hi - lo) / Math.abs(mid) };
+      }).filter(Boolean);
+
+      withPts.sort(function (a, b) { return b.span - a.span; });
+
+      const shown = withPts.filter(function (x) { return x.span > 0.005; });
+      const flat = withPts.filter(function (x) { return x.span <= 0.005; });
+
+      const rows = shown.map(function (x) {
+        const k = x.k;
+        const vals = x.pts.map(function (y) { return y.v; });
+        // 用更多像素高度，小变化才看得出来
         return '<div class="mt-row">' +
           '<span class="mt-label">' + esc(METRIC_NAMES[k] || k) + '</span>' +
-          sparkline(pts.map(function (x) { return x.v; }), '', 90, 22) +
+          sparkline(vals, '', 160, 26) +
+          // ★ 用「起点 → 终点」，不是「最小 → 最大」。
+          //   写 min→max 会把"210 降到 191"显示成"191 → 210"，
+          //   方向完全反了 —— 看的人会以为是上升。
           '<span class="mt-range mono">' +
-            Math.min.apply(null, pts.map(function (x) { return x.v; })).toFixed(2) +
-            ' → ' +
-            Math.max.apply(null, pts.map(function (x) { return x.v; })).toFixed(2) +
-          '</span></div>';
-      }).join('') || '<div class="muted">还没有足够的历史点画走势</div>';
+          vals[0].toFixed(2) + ' → ' + vals[vals.length - 1].toFixed(2) +
+          ' <span class="mt-delta">' +
+          pctText((vals[vals.length - 1] - vals[0]) / (vals[0] || 1)) +
+          '</span></span></div>';
+      }).join('');
+
+      const flatNote = flat.length
+        ? '<div class="mt-flat">另有 ' + flat.length + ' 项在这段时间里基本没变：' +
+          flat.map(function (x) { return esc(METRIC_NAMES[x.k] || x.k); }).join('、') +
+          '</div>'
+        : '';
+
+      $('metricTrend').innerHTML = rows
+        ? rows + flatNote
+        : '<div class="muted">还没有足够的历史点画走势</div>';
     } catch (e) {
       grid.innerHTML = '';
       empty.hidden = false;
@@ -1004,6 +1038,14 @@
         btn.disabled = false;
       };
     }
+  }
+
+  /* 百分比文本。★ toFixed(1) 对 -0.04 会给出 "-0.0"，
+     再拼个 "+" 就成 "+-1.1%" —— 实测出现过。统一在这里处理。 */
+  function pctText(ratio) {
+    const v = ratio * 100;
+    if (Math.abs(v) < 0.05) return '持平';
+    return (v > 0 ? '+' : '') + v.toFixed(1) + '%';
   }
 
   function fmtAgo(ts) {
