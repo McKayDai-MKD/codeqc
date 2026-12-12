@@ -146,6 +146,30 @@ def _hour_key(ts: float) -> str:
     return time.strftime("%Y-%m-%dT%H", time.localtime(ts))
 
 
+_warned_mysql = False
+
+
+def _warn_once_mysql_fallback(err: str) -> None:
+    """MySQL 连不上时提示一次，然后降级到 SQLite。
+
+    ★ 为什么降级而不是崩：
+      用户配了 MySQL 但没启动它，而产线在等着跑。
+      直接抛异常 = 整个检测起不来，这是最坏的结果。
+      降级后：检测照常，数据写本地，用户看日志知道要修 MySQL。
+
+    ★ 为什么只警告一次：
+      每次 Record.setup 都会调这个，不限制会把日志刷爆。
+      但也不能完全静默 —— 那用户永远不知道自己在用降级模式。
+    """
+    global _warned_mysql
+    if _warned_mysql:
+        return
+    _warned_mysql = True
+    print(f"[WARN] MySQL 不可用（{err}），已降级到本地 SQLite。"
+          f"检测不受影响，但数据没写进 MySQL。请检查 CODEQC_DB_* 配置。",
+          flush=True)
+
+
 class Record(BaseCapability):
     name = "record"
     version = "0.1.0"
@@ -209,22 +233,81 @@ class Record(BaseCapability):
             path = str(PATHS.logs / path)
         Path(path).parent.mkdir(parents=True, exist_ok=True)
 
-        try:
-            self._db = sqlite3.connect(path, check_same_thread=False,
-                                       timeout=5.0)
-            # WAL 模式：读写不互斥，查询时不影响写入
-            self._db.execute("PRAGMA journal_mode=WAL")
-            # NORMAL：比 FULL 快很多，断电可能丢最后几条（我们已经接受这个）
-            self._db.execute("PRAGMA synchronous=NORMAL")
-            self._db.executescript(SCHEMA)
-            self._migrate()
-            self._db.commit()
-        except Exception as e:
-            raise CapabilityError(f"无法打开数据库 {path}：{e}", "E_DB_OPEN")
+        # ★ 数据库后端按环境变量选，这样同一份代码能跑 L0（SQLite）
+        #   和 L1（MySQL），不需要维护两个版本。
+        #   默认 sqlite —— L0 用户 pip install 就能跑，不装任何外部服务。
+        backend = (os.environ.get("CODEQC_DB") or "sqlite").strip().lower()
 
+        actual = backend            # 实际生效的后端（降级后会变）
+        if backend in ("mysql", "mariadb"):
+            from .db import DbError, create_backend
+            try:
+                self._db = create_backend(
+                    "mysql",
+                    host=os.environ.get("CODEQC_DB_HOST", "127.0.0.1"),
+                    port=int(os.environ.get("CODEQC_DB_PORT", "3306")),
+                    user=os.environ.get("CODEQC_DB_USER", "codeqc"),
+                    password=os.environ.get("CODEQC_DB_PASS", ""),
+                    database=os.environ.get("CODEQC_DB_NAME", "codeqc"),
+                )
+                # 建表用方言版 DDL
+                from . import schema as _schema
+                for stmt in _schema.ddl("mysql").split(";"):
+                    if stmt.strip():
+                        self._db.execute(stmt)
+                self._db.commit()
+            except DbError as e:
+                # ★ MySQL 连不上时**不能直接崩** ——
+                #   用户可能只是没启 MySQL，但产线在等着跑。
+                #   降级到本地 SQLite 并明确告警，比整个系统起不来好。
+                _warn_once_mysql_fallback(str(e))
+                self._db = self._open_sqlite(path)
+                # ★ actual 必须改成 sqlite：否则界面/遥测会显示"mysql"，
+                #   运维以为数据写进 MySQL 了，实际在本地文件里 ——
+                #   这是最坑的一种"看着正常"。
+                actual = "sqlite(fallback)"
+            except Exception as e:
+                raise CapabilityError(f"无法连接 MySQL：{e}", "E_DB_OPEN")
+        else:
+            self._db = self._open_sqlite(path)
+
+        # ★ 迁移必须在 self._db 赋值之后。
+        #   顺序错了会静默失败 —— 见 _open_sqlite 里的注释。
+        self._migrate()
+        try:
+            self._db.commit()
+        except Exception:
+            pass
+
+        self._backend = actual
         self._path = path
         self._last_flush = time.time()
         self._ready = True
+
+    # ── 数据库打开 ──────────────────────────────────
+    def _open_sqlite(self, path: str):
+        """打开 SQLite。L0 的路径，也是 MySQL 挂掉时的兜底。"""
+        try:
+            db = sqlite3.connect(path, check_same_thread=False, timeout=5.0)
+            # WAL 模式：读写不互斥，查询时不影响写入
+            db.execute("PRAGMA journal_mode=WAL")
+            # NORMAL：比 FULL 快很多，断电可能丢最后几条（我们已经接受这个）
+            db.execute("PRAGMA synchronous=NORMAL")
+            db.execute("PRAGMA busy_timeout=3000")
+            # ★ 建表用 schema.py 生成的（和 MySQL 同一份结构定义），
+            #   不再用写死的 SCHEMA 常量 —— 那样改一处要改两处。
+            from . import schema as _schema
+            db.executescript(_schema.ddl("sqlite"))
+            # ★ 这里**不能**调 self._migrate()。
+            #   _open_sqlite 返回之后 self._db 才被赋值，
+            #   在这里调的话 _migrate 操作的还是 None/旧连接，
+            #   迁移静默失败（异常被 _migrate 的 try 吞掉）。
+            #   实测后果：老库升级后没有新列，一插入就报 no such column。
+            #   所以迁移放到 setup 里赋值之后统一调（见下）。
+            db.commit()
+            return db
+        except Exception as e:
+            raise CapabilityError(f"无法打开数据库 {path}：{e}", "E_DB_OPEN")
 
     # ── 写入 ────────────────────────────────────────
     def run(self, inputs: dict, params: dict, ctx: dict | None = None) -> dict:

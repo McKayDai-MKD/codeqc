@@ -506,6 +506,58 @@ def cmd_verifier(args) -> int:
     return 0
 
 
+def cmd_profiles(a) -> int:
+    """打印部署档位。
+
+    ★ 这个命令的存在意义：开源项目用户不知道自己该装什么。
+      直接在终端给他答案，比让他读一堆文档有效。
+    """
+    from .profiles import PROFILES, env_for_profile, format_table, get_profile, suggest
+
+    if a.key:
+        prof = get_profile(a.key)
+    else:
+        prof = suggest(devices=a.devices, offline=a.offline,
+                       single_machine=a.single_machine)
+
+    if a.env:
+        # 只输出环境变量，方便 `eval $(codeqc profiles --env)` 或写进 compose
+        for k, v in env_for_profile(prof).items():
+            print(f"{k}={v}")
+        return 0
+
+    print("=" * 100)
+    print("  codeqc 部署档位 —— 按你的规模选一档")
+    print("=" * 100)
+    print()
+    print(format_table())
+    print()
+    print("=" * 100)
+    print(f"  按你的条件推荐：{prof.name}")
+    print("=" * 100)
+    print(f"  谁会用：{prof.who}")
+    print()
+    print("  需要装：")
+    for x in prof.requires:
+        print(f"    · {x}")
+    print()
+    print("  能得到：")
+    for x in prof.gives:
+        print(f"    · {x}")
+    print()
+    print("  要牺牲的（★ 装之前先看清楚）：")
+    for x in prof.sacrifices:
+        print(f"    · {x}")
+    print()
+    print(f"  什么时候该升级：{prof.upgrade_when}")
+    print()
+    print("  需要的配置（写进 .env 或 docker-compose）：")
+    for k, v in env_for_profile(prof).items():
+        print(f"    {k}={v}")
+    print()
+    return 0
+
+
 def cmd_serve(a) -> int:
     """启动界面服务。生产部署的入口。
 
@@ -625,6 +677,19 @@ def main(argv: list[str] | None = None) -> int:
     p_a.add_argument("--rate-limit", type=int, default=20,
                      help="每小时最多发多少条，超了合并成汇总（默认 20）")
     p_a.set_defaults(func=cmd_alert)
+
+    p_pf = sub.add_parser("profiles",
+                          help="看部署档位：我该装哪一档、牺牲什么、何时升级")
+    p_pf.add_argument("--devices", type=int, default=1,
+                      help="工位数，默认 1")
+    p_pf.add_argument("--offline", action="store_true",
+                      help="是否全内网禁外网（军工/部分药企）")
+    p_pf.add_argument("--single-machine", action="store_true",
+                      help="是否只有一台机器（试用/单工位）")
+    p_pf.add_argument("--env", action="store_true",
+                      help="只输出该档需要的环境变量（给 docker/脚本用）")
+    p_pf.add_argument("--key", default="", help="直接指定档位 l0..l4")
+    p_pf.set_defaults(func=cmd_profiles)
 
     p_s = sub.add_parser("serve",
                          help="启动界面服务（生产部署用，别用 run 的调试模式）")
