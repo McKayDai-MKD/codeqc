@@ -144,7 +144,15 @@ def reboot(method: str = "auto") -> tuple[bool, str]:
     last_err = ""
     for cmd in cmds:
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+            # ★ 不能用 text=True 让 Python 猜编码。
+            #   中文 Windows 上系统命令输出是 GBK，
+            #   而 Python 3.12 的 subprocess 内部按 UTF-8 解码，
+            #   会抛 UnicodeDecodeError 且发生在**子线程**里 ——
+            #   主流程完全看不到，只在 pytest 里冒一条
+            #   "PytestUnhandledThreadExceptionWarning"（实测踩到）。
+            #   显式给 errors="replace"：乱码好过崩，反正只用来取错误信息。
+            r = subprocess.run(cmd, capture_output=True, text=True,
+                               timeout=10, errors="replace")
             if r.returncode == 0:
                 return True, "重启命令已执行"
             last_err = (r.stderr or r.stdout or "").strip() or f"退出码 {r.returncode}"

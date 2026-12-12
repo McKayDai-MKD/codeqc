@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable
 
 from ..config import PATHS, reboot as platform_reboot
+from . import auth as _auth
 from .diagnostics import collect_telemetry, log_tail
 from .upgrade import UpgradeAgent
 
@@ -65,6 +66,8 @@ class AgentState:
         self.upgrader = UpgradeAgent(self.root)
         self._detect_stats: dict = {}
         self.detect_lock = threading.Lock()
+        # ★ 鉴权 token。由 run() 注入；直接构造 state 时为空表示不鉴权（仅测试用）。
+        self.token: str = ""
 
     def set_detect_stats(self, stats: dict) -> None:
         """由检测主程序通过本地接口更新统计。只接受纯数值。"""
@@ -103,6 +106,42 @@ class Handler(BaseHTTPRequestHandler):
     def _remote(self) -> str:
         return self.client_address[0] if self.client_address else ""
 
+    def _guard(self, method: str) -> bool:
+        """统一鉴权。返回 True = 放行，False = 已回 401。
+
+        ★ 放在 do_GET / do_POST 的最前面，而不是每个分支里各判一次。
+          分支里判迟早会漏一个（新增接口最容易忘），
+          而漏掉的那个恰好可能是 /api/upgrade。
+        """
+        st = self.state
+        if not st.token:
+            # 没配 token：只可能是本机直连或测试。本机放行，其余拒绝。
+            if self._remote() in ("127.0.0.1", "::1", ""):
+                return True
+            self._json(403, {"ok": False,
+                             "error": "agent 未配置 token，拒绝远程访问"})
+            return False
+
+        ok, why = _auth.check(
+            method=method,
+            path=self.path,
+            headers=dict(self.headers),
+            query=self.path.split("?", 1)[1] if "?" in self.path else "",
+            token=st.token,
+            remote=self._remote(),
+        )
+        if not ok:
+            # ★ 鉴权失败要审计：谁、从哪来、试了什么。
+            #   这是入侵检测的唯一线索。
+            try:
+                st.audit.write(f"auth_deny:{method}", "fail", why,
+                               self._remote())
+            except Exception:
+                pass
+            self._json(401, {"ok": False, "error": "未授权", "reason": why})
+            return False
+        return True
+
     def log_message(self, fmt, *args):
         # 不打印每个请求，太吵；只打关键操作（已在 AuditLog 里）
         pass
@@ -111,6 +150,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         st = self.state
+        if not self._guard("GET"):
+            return
 
         if p == "/api/health":
             self._json(200, {
@@ -161,6 +202,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         p = self.path.split("?")[0]
         st = self.state
+        # ★ 鉴权必须在读 body 之前 ——
+        #   否则未授权的人可以发一个 100MB 的 body 把内存灌爆。
+        if not self._guard("POST"):
+            return
         length = int(self.headers.get("Content-Length", 0))
         raw = self.rfile.read(length) if length else b""
         try:
@@ -266,14 +311,39 @@ def run(host: str = "127.0.0.1", port: int = DEFAULT_PORT,
     r = state.upgrader.recover()
     _append_stdout(f"[BOOT] 断电恢复检查: {r.message}")
 
-    # 安全检查：拒绝监听 0.0.0.0（PROJECT.md C-3.2a）
-    if host in ("0.0.0.0", "::"):
-        _append_stdout("[WARN] 拒绝监听 0.0.0.0 —— 第一版升级包无签名，不允许暴露到所有网卡")
-        _append_stdout("[WARN] 改用 127.0.0.1，如需局域网访问请显式指定具体 IP")
-        host = "127.0.0.1"
+    # ── 鉴权与监听地址 ────────────────────────────────
+    # ★ 顺序很重要：先定 token，再校验监听地址。
+    #   反过来会出现"地址校验通过但 token 为空 → 谁都能重启"。
+    token_path = Path(root or PATHS.root) / "agent-token"
+    env_tok = os.environ.get("CODEQC_AGENT_TOKEN", "").strip()
+    if env_tok:
+        state.token = env_tok
+        has_token = True
+        _append_stdout("[BOOT] 使用环境变量里的 token")
+    else:
+        try:
+            state.token = _auth.load_or_create_token(token_path)
+            has_token = True
+            _append_stdout(f"[BOOT] token 文件：{token_path}")
+        except OSError as e:
+            state.token = ""
+            has_token = False
+            _append_stdout(f"[WARN] token 生成失败：{e}")
+
+    # 局域网访问必须有 token，否则拒绝启动。
+    # ★ 不静默降级成 127.0.0.1：那样现场会以为"开放成功了"，
+    #   实际上是上位机一直连不上，查半天。
+    try:
+        host = _auth.validate_bind(host, has_token)
+    except _auth.AuthError as e:
+        _append_stdout(f"[FATAL] {e}")
+        raise SystemExit(2)
 
     srv = make_server(host, port, state)
     _append_stdout(f"[BOOT] Agent 监听 {host}:{port}  版本={state.upgrader.current_version()}")
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        _append_stdout(f"[BOOT] 已开放局域网。写操作需带 token，"
+                       f"只读接口（health/telemetry/version）匿名可访问")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
@@ -294,6 +364,11 @@ if __name__ == "__main__":
     ap.add_argument("--log", default="")
     ap.add_argument("--app-match", default="",
                     help="主程序命令行特征串，用于动态发现 PID")
+    ap.add_argument("--allow-lan", action="store_true",
+                    help="开放局域网访问（会自动要求 token）。"
+                         "不加此参数时只监听 127.0.0.1")
+    ap.add_argument("--token-file", default="",
+                    help="token 文件路径，默认 <root>/agent-token")
     a = ap.parse_args()
     run(a.host, a.port, a.root or str(PATHS.root), a.app_pid, a.app_port,
         a.log or str(PATHS.logs / "app.log"), a.app_match)
