@@ -792,6 +792,53 @@
         <b>这是有意识的取舍，不是疏忽 —— 高速产线放弃了，把低速场景做透。</b>
       </div>
     </div>
+
+    <!-- ══ 为什么不自己做电路板 ══ -->
+    <div class="hw-think">
+      <div class="hw-think-h">别人做定制电路板，我们要不要做？</div>
+      <p class="hw-think-lead">
+        判断标准不是钱多钱少，而是下面四类<b>堆配置解决不了</b>的东西。
+        加钱买更强的 CPU，只能解决算力，这四样一样都解决不了。
+      </p>
+      <div class="hw-grid">
+        <div class="hw-cell"><span class="hw-k">实时同步</span><span class="hw-v">相机和闪光要微秒级同时触发。通用系统的调度有毫秒级抖动，照片已经糊了。</span><span class="hw-w">→ 高速 / 多相机同步才值得做</span></div>
+        <div class="hw-cell"><span class="hw-k">工业接口</span><span class="hw-v">24V DI/DO、光电隔离、看门狗，普通电脑根本没有，得拼一堆扩展卡。</span><span class="hw-w">→ 接口特殊、扩展卡拼不齐才值得</span></div>
+        <div class="hw-cell"><span class="hw-k">体积功耗</span><span class="hw-v">要把整套东西塞进设备内部，工控机铁盒子塞不下；还要无风扇、抗震。</span><span class="hw-w">→ 嵌入式 / 电池供电才值得</span></div>
+        <div class="hw-cell"><span class="hw-k">批量成本</span><span class="hw-v">一台工控机几千，一块定制板量产几百 —— 但开发费要先摊。</span><span class="hw-w">→ 量到几百台以上才划算</span></div>
+      </div>
+      <div class="hw-wall">
+        <b>判断线：</b>量够大 × 上面任一项成了瓶颈，定制才划算；量小就买现成的。<br>
+        <b>本项目现在不做。</b>硬件差异已经收进 platform 层，换硬件只改一层；
+        定制板会绕开这层，把"开源、谁都能装"的定位锁死。
+        真遇到"几百台 + 塞进设备 + 微秒同步"的客户，找硬件伙伴做板，我们只提供能在那块板上跑的版本。
+      </div>
+    </div>
+
+    <!-- ══ 推理引擎与芯片阵营 ══ -->
+    <div class="hw-think" style="margin-top:22px">
+      <div class="hw-think-h">eIQ、OpenVINO、TensorRT 跟这个项目什么关系？</div>
+      <p class="hw-think-lead">
+        一句话：<b>它们是同一类东西，都在"推理后端"这一层，只是服务的芯片不同。</b>
+        每家芯片厂都配一套自己的"模型搬运工具"，目的是让你买它的芯片 —— 名字不同，干的是同一件活。
+      </p>
+      <table class="mtab wide">
+        <thead><tr><th>芯片阵营</th><th>对应工具</th><th>本项目状态</th></tr></thead>
+        <tbody>
+          <tr><td><b>x86 通用</b>（Intel/AMD）</td><td>PaddlePaddle · ONNX Runtime · OpenVINO</td><td><span class="ms ok">✅ Paddle 已生产验证</span></td></tr>
+          <tr><td>英伟达 / Jetson</td><td>TensorRT / JetPack</td><td><span class="ms no">⚠ 未做</span></td></tr>
+          <tr><td>恩智浦 NXP</td><td><b>eIQ</b>（含 ArmNN、TFLite）</td><td><span class="ms no">⚠ 未做 · 用它的板子才需要</span></td></tr>
+          <tr><td>瑞芯微 Rockchip</td><td>RKNN</td><td><span class="ms no">⚠ 未做</span></td></tr>
+          <tr><td>通用嵌入式 / MCU</td><td>TFLite / TFLite Micro</td><td><span class="ms no">⚠ 未做</span></td></tr>
+          <tr><td>苹果</td><td>Core ML</td><td><span class="ms x">✗ 不做 · 工业无关</span></td></tr>
+        </tbody>
+      </table>
+      <div class="hw-wall">
+        <b>现在都不加。</b>本项目用 inference 抽象层把它们隔开 ——
+        <b>换引擎只改一层，业务代码一行不动</b>。
+        paddle 后端已验证，onnx 后端已预留（ARM 板路线），其余等真有对应硬件的客户再补。
+        架构已经把"将来做"的成本降得很低，现在凭空维护五六套引擎不划算。
+      </div>
+    </div>
   </div>
 </section>
 

@@ -1482,3 +1482,92 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
   .step pre::-webkit-scrollbar { height: 3px; }
   .step pre::-webkit-scrollbar-thumb { background: var(--c-line2); border-radius: 2px; }
 }
+
+/* ══ 硬件/推理引擎：想清楚了但没做 ══
+   开源项目要"展示全"：让人看到这些事判断过、有明确结论，
+   而不是留白让人以为没想过。但必须诚实标"现在不做"。 */
+.hw-think {
+  margin-top: 22px;
+  padding: 20px 22px;
+  border: 1px solid var(--c-line);
+  border-radius: 10px;
+  background: var(--c-void);
+}
+.hw-think-h {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--c-text);
+  margin-bottom: 8px;
+}
+.hw-think-lead {
+  font-size: 13px;
+  line-height: 1.85;
+  color: var(--c-dim);
+  margin: 0 0 16px;
+}
+.hw-think-lead b { color: var(--c-text); }
+.hw-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.hw-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 13px 14px;
+  border: 1px solid var(--c-line);
+  border-radius: 8px;
+  background: var(--c-panel);
+}
+.hw-k {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--c-signal);
+}
+.hw-v {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--c-dim);
+}
+.hw-w {
+  font-size: 11.5px;
+  color: var(--c-faint);
+  padding-top: 6px;
+  border-top: 1px dashed var(--c-line);
+}
+.hw-wall {
+  font-size: 12.5px;
+  line-height: 1.9;
+  color: var(--c-dim);
+  padding: 13px 16px;
+  border-left: 3px solid var(--c-signal);
+  background: var(--c-panel);
+  border-radius: 0 7px 7px 0;
+  margin-top: 14px;
+}
+.hw-wall b { color: var(--c-text); }
+
+/* 覆盖 .mtab.wide 第三列的小字暗色 —— 这里第三列是状态标签，要正常显示 */
+.hw-think .mtab.wide td:nth-child(3) { font-size: 13px; color: var(--c-dim); }
+
+@media (max-width: 620px) {
+  .hw-grid { grid-template-columns: 1fr; }
+  .hw-think { padding: 16px; }
+}
+
+/* ★ 窄屏下推理引擎表格转块布局，让第三列状态标签也能显示。
+   官网已有的 .mtx .mtab 窄屏方案没命中这里（表格在 .hw-think 里不在 .mtx 里），
+   导致 375px 下第三列"状态"被挤出屏幕 —— 而状态正是最关键的信息（现在不做）。 */
+@media (max-width: 620px) {
+  .hw-think .mtab { display: block; min-width: 0; }
+  .hw-think .mtab thead { display: none; }
+  .hw-think .mtab tbody, .hw-think .mtab tr { display: block; }
+  .hw-think .mtab tr { padding: 10px 0; border-bottom: 1px solid var(--c-line); }
+  .hw-think .mtab tr:last-child { border-bottom: none; }
+  .hw-think .mtab td { display: block; padding: 0; border: none; white-space: normal; }
+  .hw-think .mtab td:first-child { margin-bottom: 4px; font-size: 13px; }
+  .hw-think .mtab td:nth-child(2) { margin-bottom: 4px; font-size: 12px; color: var(--c-faint); }
+  .hw-think .mtab.wide td:nth-child(3) { font-size: 12.5px; }
+}
