@@ -48,6 +48,8 @@ REGISTRY: dict[str, str] = {
     "code_reader": "codeqc.capabilities.code_reader:CodeReader",
     "io_comm": "codeqc.capabilities.io_comm:IoComm",
     "record": "codeqc.capabilities.record:Record",
+    "quality": "codeqc.capabilities.quality_cap:Quality",
+    "mes": "codeqc.capabilities.mes:MesReport",
 }
 
 
