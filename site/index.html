@@ -265,8 +265,8 @@
     </div>
     <div class="metric">
       <div class="m-k">自动化测试</div>
-      <div class="m-v">455<span class="unit">项</span></div>
-      <div class="m-n">16 个套件全部通过</div>
+      <div class="m-v">275<span class="unit">项</span></div>
+      <div class="m-n">pytest 秒级跑完 · 另有 17 个脚本式</div>
     </div>
     <div class="metric">
       <div class="m-k">授权成本</div>
@@ -810,12 +810,12 @@
       <div class="road-col done">
         <div class="road-h"><span class="rm-tag ok">已完成</span><span class="rm-v">v0.1.0</span></div>
         <ul>
-          <li>七层架构 + 10 个能力单元</li>
+          <li>七层架构 + 17 个能力单元</li>
           <li>三块界面（生产 / 统计 / 参数）</li>
           <li>Modbus TCP、PLC 线圈触发</li>
           <li>SQLite 归档，双表设计</li>
           <li>守护进程：原子升级、断电回滚</li>
-          <li>455 项测试</li>
+          <li>275 项 pytest + 17 个脚本式测试</li>
         </ul>
       </div>
 
@@ -1474,7 +1474,8 @@
     </div>
 
     <p style="margin-top:16px;font-size:12.5px;color:var(--c-faint);font-family:var(--mono)">
-      注：455 项测试的完整输出可用 <code>bash runall.sh</code> 复现。
+      注：<code>pytest tests/</code> 一项命令跑完 275 项（约 16 秒）；
+      另有 17 个需要独立进程的脚本式测试，用 <code>bash runall.sh</code> 跑。
       数字不与机器绑定，但会随输入图分辨率变化。
     </p>
   </div>

@@ -162,8 +162,13 @@ def cmd_quality(args) -> int:
         print(f"{m.label:<16}{v:>10}  {g:^3} {m.state:<5} {m.note}")
     print("─" * 84)
 
-    from .capabilities.quality import ACCEPT_THRESHOLDS
-    ov = "—" if rep.overall is None else f"{rep.overall:.1f} ({rep.letter})"
+    from .capabilities.quality import ACCEPT_THRESHOLDS, to_letter
+    # ★ rep 是 QualityReport（整份体检单），它没有 letter 属性 ——
+    #   letter 在 Metric（单个指标）上。这里要用 to_letter() 换算。
+    #   实测：这条命令之前每次跑到这里都崩，前面整张表都打出来了，
+    #   最后一行却抛 AttributeError —— 用户会以为"体检单没出"。
+    ov = ("—" if rep.overall is None
+          else f"{rep.overall:.1f} ({to_letter(rep.overall)})")
     print(f"总等级：{ov}    判定：{rep.verdict}")
 
     if rep.scenario in ACCEPT_THRESHOLDS:

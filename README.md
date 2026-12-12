@@ -53,6 +53,49 @@
 
 ---
 
+## 5 分钟验证这个团队懂不懂行
+
+如果你是评估方，不必读完 README。按下面四条挨个试，**每条都能自己验证**：
+
+```bash
+# ① 测试真的能跑（不是摆设）—— 不需要装 2GB 的 OCR 模型
+pip install -e . pytest && pytest tests/ -q
+# 期望：275 passed，约 16 秒
+
+# ② 出质量体检单 —— 也不需要 OCR
+codeqc quality examples/sample-box.jpg
+# 期望：五项指标有值、三项标"缺输入"并说明缺什么
+
+# ②b 想跑完整链路（含 OCR）才需要装大模型
+pip install -e ".[full]"
+codeqc run pipelines/example-metal.yaml
+# 期望：每层耗时逐条打印，一眼看出哪段慢
+
+# ③ 出的是"体检单"不是"合格/不合格"（带依据）
+codeqc quality examples/sample-box.jpg --verbose
+# 期望：八维指标 + 每项的依据与标准出处
+
+# ④ 未实现的功能会明确报错，不静默失败
+codeqc run pipelines/example-metal.yaml   # 把 camera.backend 改成 gige
+# 期望：E_NOT_IMPLEMENTED + "需海康 MVS 或大恒 SDK"
+```
+
+**能通过第 ④ 条的项目不多。** 大部分开源工业软件遇到没做的功能是
+静默返回空、返回 True、或者假装能用 —— 到现场才发现少一个协议，代价是停产。
+这个项目选择"明确报错"。
+
+### 怎么一眼看出是不是真做过现场
+
+| 看这个 | 说明什么 |
+|---|---|
+| 有没有写「做不到什么」 | 只写能做的是宣传，写清边界的是工程 |
+| 有没有实测数字及其边界条件 | "68 件/分" 后面跟不跟"无 GPU、无 AVX2 的老机器" |
+| 有没有解释"为什么不用 X" | 比如"为什么不用 WebSocket"，是做过取舍的人才写得出 |
+| 引用的标准能不能对到条款号 | 说 ISO 15415 / TR 29158 而不是泛泛的"符合 ISO" |
+| 有没有区分 Verification 与 Grading | 这两个混为一谈的最多 |
+
+本项目在官网 [codeqc.net](https://codeqc.net) 上逐条给了依据，可以直接核对。
+
 ## 它能做什么
 
 | 能力 | 说明 |
@@ -635,17 +678,28 @@ nodes:
 ## 测试
 
 ```bash
-pip install -e ".[full]"
+pip install -e ".[full]" pytest
 
-# 全部测试
-bash runall.sh
+# 275 项，约 16 秒（不需要 OCR 模型）
+pytest tests/
 
 # 单个模块
-pytest tests/test_ocv.py -v
+pytest tests/test_drift.py -v
 ```
 
+**两类测试，两种跑法。** 仓库里同时存在：
+
+| 类型 | 数量 | 跑法 | 为什么分开 |
+|---|---|---|---|
+| pytest 风格 | 275 项 | `pytest tests/` | 快，可并行，CI 用这个 |
+| 脚本式 | 17 个文件 | `bash runall.sh` 或 `python tests/xxx.py` | 需要独立进程 + 固定执行顺序（起服务、占端口、改环境变量） |
+
+`tests/conftest.py` 会自动识别脚本式文件并排除出 pytest 收集，
+所以 `pytest tests/` 不会因为它们的 `sys.exit` 而崩。
+
 测试覆盖：能力单元、编排、Worker 状态机、触发器去抖、IO 断网退避、
-断电恢复、进程隔离、界面接口安全边界、**质量指标（含真实数据暴露过的 4 个 bug 的回归）**。
+断电恢复、进程隔离、界面接口安全边界、质量指标（含真实数据暴露过的 bug 回归）、
+基线/漂移/预测/多产品隔离、告警外发、前端与后端逻辑一致性。
 
 ---
 

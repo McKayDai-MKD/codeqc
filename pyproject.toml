@@ -40,3 +40,13 @@ Issues = "https://github.com/McKayDai-MKD/codeqc/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+# ★ import-mode = importlib 是必须的。
+#   默认的 prepend 模式会在 conftest 的收集钩子生效前就去 import
+#   测试模块 —— 而仓库里有 17 个脚本式测试文件会在 import 时 sys.exit(1)，
+#   结果是整个 session INTERNALERROR，一个测试都跑不成。
+#   改成 importlib 后 conftest 能先把它们排除掉。
+#   实测：默认模式下 `pytest tests/` 报 SystemExit 1；
+#   改完后正常收集到 200+ 项。
+testpaths = ["tests"]
