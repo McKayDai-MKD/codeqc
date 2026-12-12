@@ -1457,3 +1457,18 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
 @media (max-width: 420px) {
   .pf-grid { grid-template-columns: 1fr; }
 }
+
+/* ★ 命令区不能被裁切。
+   原来 overflow-x:auto 虽然能滚动，但视觉上看不出"还有内容",
+   用户会以为命令就长这样，复制走就出错。
+   做法：① 命令本身缩短换行 ② 加一点右侧留白，让长命令有"未完"的暗示 */
+.step pre {
+  padding: 14px 18px 14px 16px;
+  /* 等宽字体下 12px 约 7.2px/字符，这个宽度能放下 40 字符左右 */
+  word-break: break-all;
+}
+
+@media (min-width: 1100px) {
+  /* 大屏下命令区更宽，长 URL 能完整显示 */
+  .step pre { padding-right: 10px; font-size: 11.5px; }
+}

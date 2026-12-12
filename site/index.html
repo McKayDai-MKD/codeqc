@@ -1443,7 +1443,8 @@
           <span class="step-n">1</span><span class="t">装依赖</span>
           <span class="d">约 3 分钟</span>
         </div>
-<pre><span class="p">git clone</span> https://github.com/McKayDai-MKD/codeqc.git
+<pre><span class="c"># 仓库地址较长，可单独复制</span>
+<span class="p">git clone</span> https://github.com/McKayDai-MKD/codeqc
 <span class="p">cd</span> codeqc
 <span class="p">pip install</span> -e ".[full]"</pre>
       </div>
@@ -1457,7 +1458,7 @@
 <span class="p">pytest tests/</span> -q
 
 <span class="c"># 440 passed, 3 skipped</span>
-<span class="c"># 跑不动说明环境有问题，别急着往下走</span></pre>
+<span class="c"># 跑不动就是环境问题</span></pre>
       </div>
 
       <div class="step">
@@ -1482,7 +1483,7 @@
 <pre><span class="p">codeqc serve</span> --port 8080
 
 <span class="c"># 界面： http://127.0.0.1:8080</span>
-<span class="c"># 存活： /healthz   就绪： /api/readiness</span></pre>
+<span class="c"># /healthz  /api/readiness</span></pre>
       </div>
     </div>
 
@@ -1500,7 +1501,7 @@
           <span class="d">两个，别用默认值</span>
         </div>
 <pre><span class="p">cp</span> .env.example .env
-<span class="p">vi</span> .env    <span class="c"># 改 MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD</span></pre>
+<span class="p">vi</span> .env    <span class="c"># 改两个 MySQL 密码</span></pre>
       </div>
 
       <div class="step">
@@ -1508,8 +1509,10 @@
           <span class="step-n">2</span><span class="t">建目录给权限</span>
           <span class="d">容器以 uid 1000 跑</span>
         </div>
-<pre><span class="p">mkdir -p</span> data/{mysql,redis,logs,images,baseline,pipelines}
-<span class="p">sudo chown -R</span> 1000:1000 data/logs data/images data/baseline</pre>
+<pre><span class="p">mkdir -p</span> data/{mysql,redis,logs,images}
+<span class="p">mkdir -p</span> data/{baseline,pipelines}
+<span class="p">sudo chown -R</span> 1000:1000 data/logs \
+  data/images data/baseline</pre>
       </div>
 
       <div class="step">
@@ -1519,7 +1522,7 @@
         </div>
 <pre><span class="p">docker compose up -d</span>
 <span class="p">curl</span> localhost:8080/healthz      <span class="c"># {"ok":true}</span>
-<span class="p">curl</span> localhost:8080/api/readiness <span class="c"># {"ready":true}</span>
+<span class="p">curl</span> localhost:8080/api/readiness <span class="c"># ready:true</span>
 <span class="p">docker compose ps</span>                <span class="c"># 三个 healthy</span></pre>
       </div>
     </div>
