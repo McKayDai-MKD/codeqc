@@ -1299,3 +1299,21 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
 .contact-note a:hover { color: var(--c-signal); }
 
 @media (max-width: 900px) { .contact-grid { grid-template-columns: 1fr; } }
+
+/* ══ 截图可点开看原图 ══
+   ★ 指标态势那张是 1180 宽的密集信息图，缩到内容区宽度后
+     卡里的数字会看不清。与其把整页容器撑宽（会影响所有区块），
+     不如让图可点 —— 想看细节的点开就是原尺寸。 */
+.shot a {
+  display: block; cursor: zoom-in; position: relative;
+}
+.shot a::after {
+  content: "点开看大图";
+  position: absolute; right: 10px; bottom: 10px;
+  padding: 4px 10px; border-radius: 4px;
+  background: rgba(0, 0, 0, .62); color: #fff;
+  font-size: 11px; letter-spacing: .02em;
+  opacity: 0; transition: opacity .16s;
+  pointer-events: none;
+}
+.shot a:hover::after { opacity: 1; }
