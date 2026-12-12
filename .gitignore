@@ -18,3 +18,16 @@ logs/
 *.swp
 .DS_Store
 Thumbs.db
+
+# ── 部署密码（★ 绝不能入库）──
+.env
+.env.local
+data/
+
+# ── 数据库与运行时产物 ──
+*.db
+*.db-wal
+*.db-shm
+logs/
+data/mysql/
+data/redis/

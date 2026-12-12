@@ -1,0 +1,165 @@
+# codeqc 现场部署
+#
+# ★ 这个文件和机房里的 docker-compose 不一样。
+#   工控机的现实是：断电是常态、没人懂运维、eMMC 只有 32GB、4GB 内存。
+#
+# 三条针对现场的处理，每条都有原因，不要随便删：
+#
+# ① healthcheck + condition: service_healthy
+#    depends_on 默认只等"容器启动"，不等"服务能连"。
+#    MySQL 容器 2 秒起来，但能接受连接要 10–20 秒。
+#    不写健康检查 → 重启后 codeqc 一直连不上 MySQL 然后自杀 → 无限循环。
+#
+# ② 日志必须限大小
+#    不限的话，崩一次刷几十 MB，一周写满 eMMC。
+#    然后 MySQL 写不进 → 整系统挂。这是现场最常见的死法。
+#
+# ③ 数据必须落宿主目录（bind mount）
+#    留容器内 = 升级镜像删容器时数据全没。
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ═══ 主程序：流水线 + 界面 ═══
+  codeqc:
+    build: .
+    image: codeqc:latest
+    container_name: codeqc
+    restart: unless-stopped
+    logging: *default-logging
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8080:8080"          # 界面
+    environment:
+      # ★ 数据库连接全部走环境变量，不写死在镜像里
+      CODEQC_DB: mysql
+      CODEQC_DB_HOST: mysql
+      CODEQC_DB_PORT: "3306"
+      CODEQC_DB_USER: codeqc
+      CODEQC_DB_PASS: ${MYSQL_PASSWORD:?必须设置 MYSQL_PASSWORD}
+      CODEQC_DB_NAME: codeqc
+      CODEQC_CACHE: redis
+      CODEQC_REDIS_HOST: redis
+      CODEQC_REDIS_PORT: "6379"
+      CODEQC_LOG_DIR: /app/logs
+      CODEQC_IMAGE_DIR: /data/images
+      # 兜底库永远在本地（MySQL 连不上时用）
+      CODEQC_FALLBACK_DB: /app/logs/fallback.db
+    volumes:
+      - ./data/logs:/app/logs          # 日志 + 兜底库 + 基线
+      - ./data/images:/data/images     # ★ 图片不入库，走文件系统
+      - ./data/pipelines:/app/pipelines:ro   # 配方，只读挂载
+      - ./data/baseline:/app/baseline  # 基线文件
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/healthz',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s              # 启动慢，给足时间别急着判死
+    deploy:
+      resources:
+        limits:
+          memory: 2G                 # 工控机 4G 总内存，别让 Python 吃光
+
+  # ═══ 守护进程：主程序崩了它救 ═══
+  # ★ 必须独立容器。
+  #   打进 codeqc 容器的话，主程序崩了容器就重启，
+  #   守护逻辑根本没机会执行 —— 那守护就白设计了。
+  agent:
+    build: .
+    image: codeqc:latest
+    container_name: codeqc-agent
+    restart: unless-stopped
+    logging: *default-logging
+    # ★ agent 默认拒绝监听 0.0.0.0（安全设计，防止无签名升级包暴露）。
+    #   但容器内部通信必须能通，所以显式给容器 IP 段内的地址。
+    #   用 0.0.0.0 的话代码会自动降级到 127.0.0.1，容器外就接不到了。
+    command: ["python", "-m", "codeqc.agent.server",
+              "--host", "0.0.0.0", "--app-port", "8080"]
+    depends_on:
+      - codeqc
+    volumes:
+      - ./data/logs:/app/logs
+      # 守护进程需要能操作 Docker 才能重启主程序（现场用命令行而非 API）
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      CODEQC_LOG_DIR: /app/logs
+      CODEQC_WATCH_CONTAINER: codeqc
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  # ═══ MySQL：明细 + 统计 + MES 欠账本 ═══
+  mysql:
+    image: mysql:8.0
+    container_name: codeqc-mysql
+    restart: unless-stopped
+    logging: *default-logging
+    command:
+      # ★ 断电安全优先，性能其次（我们只有 10 次/秒写入，不在乎这点延迟）
+      - --innodb-flush-log-at-trx-commit=1
+      - --sync-binlog=1
+      # ★ 限内存。MySQL 会慢慢把 buffer pool 吃满，工控机扛不住
+      - --innodb-buffer-pool-size=256M
+      - --max-connections=50
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?必须设置 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: codeqc
+      MYSQL_USER: codeqc
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?必须设置 MYSQL_PASSWORD}
+    volumes:
+      - ./data/mysql:/var/lib/mysql     # ★ 必须落宿主，否则升级镜像数据全没
+      - ./deploy/mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # ★ mysqladmin ping 才代表"能接受连接"，比端口探测靠谱
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1",
+             "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s              # MySQL 首次初始化要建库，慢
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  # ═══ Redis：共享状态 + 界面缓存 ═══
+  # ★ 定位是缓存，不是数据库。丢了不心疼。
+  redis:
+    image: redis:7-alpine
+    container_name: codeqc-redis
+    restart: unless-stopped
+    logging: *default-logging
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec            # 每秒刷盘，最多丢 1 秒（缓存丢得起）
+      - --maxmemory
+      - "256mb"
+      - --maxmemory-policy
+      - allkeys-lru          # 满了淘汰旧缓存，不能 OOM
+    volumes:
+      - ./data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 320M

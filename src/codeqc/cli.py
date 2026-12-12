@@ -506,6 +506,50 @@ def cmd_verifier(args) -> int:
     return 0
 
 
+def cmd_serve(a) -> int:
+    """启动界面服务。生产部署的入口。
+
+    ★ 为什么不复用 `run`：
+      `run` 是调试用的（跑一遍就退、输出到终端）。
+      `serve` 是常驻服务：起 HTTP 服务 + 可选的 Worker + 优雅处理 SIGTERM。
+
+    ★ 优雅停机很重要：docker stop 会发 SIGTERM，
+      收到就立刻退出的话，队列里没写完的件全丢。
+      这里必须等收尾。
+    """
+    import signal
+    import threading
+
+    from .engine.ui_server import serve_forever
+
+    log_dir = a.log_dir or ""
+    if log_dir:
+        import os
+        os.environ["CODEQC_LOG_DIR"] = log_dir
+
+    stop = threading.Event()
+
+    def _on_term(signum, frame):
+        # 只设标志，真正的收尾在主循环里做
+        stop.set()
+
+    signal.signal(signal.SIGTERM, _on_term)
+    signal.signal(signal.SIGINT, _on_term)
+
+    print(f"codeqc 服务启动：http://{a.host}:{a.port}", flush=True)
+    if a.pipeline:
+        print(f"  流程：{a.pipeline}", flush=True)
+
+    try:
+        serve_forever(host=a.host, port=a.port,
+                      pipeline=a.pipeline or None,
+                      should_stop=stop)
+    except KeyboardInterrupt:
+        pass
+    print("已退出。", flush=True)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="codeqc",
@@ -581,6 +625,15 @@ def main(argv: list[str] | None = None) -> int:
     p_a.add_argument("--rate-limit", type=int, default=20,
                      help="每小时最多发多少条，超了合并成汇总（默认 20）")
     p_a.set_defaults(func=cmd_alert)
+
+    p_s = sub.add_parser("serve",
+                         help="启动界面服务（生产部署用，别用 run 的调试模式）")
+    p_s.add_argument("--host", default="127.0.0.1",
+                     help="监听地址。容器里要 0.0.0.0，本机调试用 127.0.0.1")
+    p_s.add_argument("--port", type=int, default=8080, help="端口，默认 8080")
+    p_s.add_argument("--pipeline", default="", help="要跑的流程 yaml，可留空")
+    p_s.add_argument("--log-dir", default="", help="日志/记录目录")
+    p_s.set_defaults(func=cmd_serve)
 
     a = ap.parse_args(argv)
     try:

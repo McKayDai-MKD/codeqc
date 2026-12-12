@@ -1,0 +1,52 @@
+# 构建上下文排除清单
+#
+# ★ 这个文件能省掉几百 MB 镜像体积和几十秒构建时间。
+#   不加的话 `COPY src ./src` 会把 .venv-q / __pycache__ 一起拷进去。
+
+# 虚拟环境（实测 215MB）
+.venv
+.venv-q
+venv
+env
+
+# Python 缓存
+__pycache__
+*.py[cod]
+*.egg-info
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+
+# 运行时数据 —— 绝不能进镜像
+logs/
+data/
+*.db
+*.db-wal
+*.db-shm
+baseline*.json
+alerts.jsonl
+
+# 测试与示例图
+# ★ examples/ 不能整个排除：README 的「5 分钟验证」和 codeqc quality
+#   命令都要用 examples/ 里的样图。排除了就等于把首次体验砍掉。
+tests/
+docs/img/
+
+# 版本控制与编辑器
+.git
+.gitignore
+.github
+.vscode
+.idea
+
+# 系统垃圾
+.DS_Store
+Thumbs.db
+
+# 开发辅助
+Makefile
+runall.sh
+*.md
+!README.md

@@ -492,6 +492,27 @@ class UiHandler(BaseHTTPRequestHandler):
             return self._file("index.html")
         if path.startswith("/static/"):
             return self._file(path[len("/static/"):])
+        if path == "/healthz":
+            # ★ 给 Docker / 负载均衡用的存活探针。
+            #   必须**不查数据库、不算统计** —— 它每 30 秒被调一次，
+            #   查库会让探针本身变成负担，甚至拖慢产线。
+            #   只回答"进程还活着、能响应 HTTP"。
+            return self._json(200, {"ok": True,
+                                    "ts": time.strftime("%Y-%m-%dT%H:%M:%S")})
+        if path == "/api/readiness":
+            # ★ 就绪探针：能接活了吗（数据库通了、流程加载了）。
+            #   与 /healthz 分开：活着 ≠ 能干。
+            #   Docker 的 healthcheck 用 /healthz（避免启动期反复重启），
+            #   编排系统判断"能否开始送流量"用 /api/readiness。
+            ready, why = True, ""
+            try:
+                r = self.state._record()
+                if r is not None:
+                    r.summary(since_ts=time.time() - 60)
+            except Exception as e:
+                ready, why = False, f"数据库不可用：{e}"
+            return self._json(200 if ready else 503,
+                              {"ready": ready, "reason": why})
         if path == "/api/state":
             return self._json(200, self.state.snapshot())
         if path == "/api/events":
@@ -744,6 +765,61 @@ def start_ui_server(worker: Worker, host: str = "0.0.0.0", port: int = 8080,
     t = threading.Thread(target=srv.serve_forever, daemon=True, name="codeqc-ui")
     t.start()
     return srv, state
+
+
+def serve_forever(host: str = "127.0.0.1", port: int = 8080,
+                  pipeline: str | None = None,
+                  should_stop: "threading.Event | None" = None) -> None:
+    """常驻运行。生产入口，由 `codeqc serve` 调用。
+
+    ★ 与 start_ui_server 的区别：
+      start_ui_server 起的是**后台线程**（给调试和测试用），
+      serve_forever 占用当前线程并阻塞 —— 它才是容器里的主进程。
+
+    ★ 为什么必须阻塞在 serve_forever 上而不是 while True: sleep：
+      http.server 的 serve_forever 内部用 select 等待，
+      收到 shutdown 能立刻退出；而 sleep 循环最多要等一个周期。
+      停机慢一个周期，队列里就多丢一批件。
+    """
+    from ..config import PATHS
+    from ..engine.worker import Worker
+
+    wd = PATHS.root / "web"
+    w = None
+    if pipeline:
+        w = Worker(pipeline, mode="triggered")
+    state = UiState(w, wd)
+    srv = make_server(host, port, state)
+
+    # 真正的收尾：先停 Worker（排空队列），再关服务
+    def _shutdown():
+        try:
+            if w is not None:
+                w.stop(timeout=10.0)
+        except Exception:
+            pass
+        try:
+            srv.shutdown()
+        except Exception:
+            pass
+
+    t = None
+    if should_stop is not None:
+        def _watch():
+            should_stop.wait()
+            _shutdown()
+        t = threading.Thread(target=_watch, daemon=True,
+                             name="codeqc-stop-watch")
+        t.start()
+
+    try:
+        srv.serve_forever(poll_interval=0.2)
+    finally:
+        if w is not None:
+            try:
+                w.stop(timeout=5.0)
+            except Exception:
+                pass
 
 
 def main(argv: list[str] | None = None) -> int:
