@@ -160,7 +160,7 @@
     <div>
       <span class="pill">
         <i class="led"></i>
-        v0.1.0 · 未经真实产线验证
+        v0.1.0 · ESXi 真机已验 · 产线未验
       </span>
 
       <h1>喷码打歪了，<br><em>设备自己看得出来</em></h1>
@@ -266,7 +266,7 @@
     </div>
     <div class="metric">
       <div class="m-k">自动化测试</div>
-      <div class="m-v">487<span class="unit">项</span></div>
+      <div class="m-v">490<span class="unit">项</span></div>
       <div class="m-n">pytest 秒级跑完 · 另有 17 个脚本式</div>
     </div>
     <div class="metric">
@@ -863,7 +863,7 @@
           <li>Modbus TCP、PLC 线圈触发</li>
           <li>SQLite 归档，双表设计</li>
           <li>守护进程：原子升级、断电回滚</li>
-          <li>487 项 pytest + 17 个脚本式测试</li>
+          <li>490 项 pytest + 17 个脚本式测试</li>
         </ul>
       </div>
 
@@ -1504,7 +1504,7 @@
 <pre><span class="p">pip install</span> pytest
 <span class="p">pytest tests/</span> -q
 
-<span class="c"># 487 passed, 3 skipped</span>
+<span class="c"># 490 passed, 2 skipped</span>
 <span class="c"># 跑不动就是环境问题</span></pre>
       </div>
 
@@ -1707,10 +1707,44 @@
     </div>
 
     <p style="margin-top:16px;font-size:12.5px;color:var(--c-faint);font-family:var(--mono)">
-      注：<code>pytest tests/</code> 一项命令跑完 487 项（约 45 秒）；
+      注：<code>pytest tests/</code> 一项命令跑完 490 项（约 45 秒）；
       另有 17 个需要独立进程的脚本式测试，用 <code>bash runall.sh</code> 跑。
       数字不与机器绑定，但会随输入图分辨率变化。
     </p>
+
+    <div class="honest" style="margin-top:20px;border-color:rgba(61,220,151,.28)">
+      <h3 style="color:var(--c-signal)">
+        <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M13 5L6.5 11.5 3 8"/>
+        </svg>
+        2026-12-13 · ESXi 真机验收
+      </h3>
+      <p style="font-size:13px;color:var(--c-dim);line-height:1.8;margin:8px 0 12px">
+        在一台 Ubuntu 22.04 虚拟机（8 核 15G / Docker 29.1.3）上，把"能用"这件事逐项验了一遍：
+      </p>
+      <div class="verify-grid">
+        <div style="padding:11px 13px;background:var(--c-void);border:1px solid var(--c-line);border-radius:5px">
+          <b style="color:var(--c-text);font-size:13px">Docker 真机构建</b>
+          <div style="font-size:12px;color:var(--c-faint);margin-top:4px">4 容器健康 · 接口与三张表齐全</div>
+        </div>
+        <div style="padding:11px 13px;background:var(--c-void);border:1px solid var(--c-line);border-radius:5px">
+          <b style="color:var(--c-text);font-size:13px">多工位汇总</b>
+          <div style="font-size:12px;color:var(--c-faint);margin-top:4px">2 agent + 上位机，杀一台立刻标离线</div>
+        </div>
+        <div style="padding:11px 13px;background:var(--c-void);border:1px solid var(--c-line);border-radius:5px">
+          <b style="color:var(--c-text);font-size:13px">Linux 离线包</b>
+          <div style="font-size:12px;color:var(--c-faint);margin-top:4px">539MB · 3 镜像 + wheel · 17 项校验全对</div>
+        </div>
+        <div style="padding:11px 13px;background:var(--c-void);border:1px solid var(--c-line);border-radius:5px">
+          <b style="color:var(--c-text);font-size:13px">断电恢复</b>
+          <div style="font-size:12px;color:var(--c-faint);margin-top:4px">强杀进程后自动拉起 · 20 条记录零丢失</div>
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--c-faint);line-height:1.75;margin:12px 0 0">
+        ⚠️ 断电是<b style="color:var(--c-warn)">模拟掉电</b>（停服务 + 强杀进程），不是真拔电源；
+        真拔电的时序与真实产线连续运行仍需现场验证。验收中发现并修复了 4 个缺陷，均已加防回归闸门。
+      </p>
+    </div>
   </div>
 </section>
 
@@ -1737,7 +1771,8 @@
         <li><b>清晰度判定（模糊 / 断笔 / 虚印）没做。</b>需要多档模糊度的实拍样本才能定阈值，现在手上只有 3 张图。</li>
         <li><b>工业相机 GigE 后端是空的。</b>调用会明确报"未实现，需海康 MVS 或大恒 SDK"，不是静默失败。</li>
         <li><b>只在 x86 + Ubuntu 22.04 上跑过。</b>RK3588 / Jetson / 树莓派都没验证过，移植指南已写但没实机检验。</li>
-        <li><b>没有在真实产线上跑过一分钟。</b>所有数据都来自三张样品图 + 模拟器。</li>
+        <li><b>没有在真实产线上跑过一分钟。</b>检测精度数据仍来自三张样品图 + 模拟器；
+          Docker 构建、离线包、断电恢复、多机汇总已在 ESXi 真机验收，但那是虚拟机，不是产线工控机。</li>
         <li><b>配方热切换没做。</b>换产品要重启 Worker，界面会明确告知，不会假装切成功。</li>
         <li><b>在途产品保护没做。</b>切换配方时产线上还挂着的旧产品会被新规则误判。</li>
         <li><b>不做硬件整机、不做认证。</b>CE / FCC 一项都没有，出口场景不适用。</li>
@@ -1755,7 +1790,7 @@
         不必相信这份文档。clone 下来跑四条命令，<b>其中两条不需要装 2GB 的 OCR 模型</b>：
       </p>
       <pre style="margin:0 0 12px;padding:12px 14px;background:var(--c-void);border:1px solid var(--c-line);border-radius:5px;overflow-x:auto;font-size:12px;line-height:1.9;color:var(--c-text)"><code>pip install -e . pytest &amp;&amp; pytest tests/ -q
-<span style="color:var(--c-dim)">  → 487 passed，45 秒。跑不动说明我们连测试都是摆设。</span>
+<span style="color:var(--c-dim)">  → 490 passed，45 秒。跑不动说明我们连测试都是摆设。</span>
 
 codeqc quality examples/sample-box.jpg
 <span style="color:var(--c-dim)">  → 五项有值、三项标"缺输入"并说明缺什么。不给假的分。</span>

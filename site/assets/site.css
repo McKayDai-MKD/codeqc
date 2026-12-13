@@ -470,6 +470,8 @@ h3 { margin: 0; font-size: 15.5px; font-weight: 650; }
 /* ══ 能力网格 ══ */
 .grid { display: grid; gap: 1px; background: var(--c-line); border: 1px solid var(--c-line); border-radius: 5px; overflow: hidden; }
 .grid-3 { grid-template-columns: repeat(3, 1fr); }
+/* 真机验收四宫格：自带间距，不共用 .grid 的 1px 拼贴样式 */
+.verify-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .cell {
   background: var(--c-panel); padding: 22px 20px;
   transition: background .14s;
@@ -1180,6 +1182,7 @@ td .mid { color: var(--c-faint);  font-family: var(--mono); font-size: 12px; }
 
   .sec { padding: 48px 0; }
   .grid-3, .steps, .meas { grid-template-columns: 1fr; }
+  .verify-grid { grid-template-columns: 1fr; }
   .mtx-2 { grid-template-columns: 1fr; }
   /* 等级能力表：小屏改卡片，不然第三列永远要横滑 */
   .grade-tab table { min-width: 0; display: block; }
