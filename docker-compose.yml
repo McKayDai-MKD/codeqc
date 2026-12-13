@@ -91,6 +91,16 @@ services:
     #     容器会无限重启。多工位(L2)要让上位机跨机访问时，另用
     #     --host <本机局域网IP> --allow-lan，并配 CODEQC_AGENT_TOKEN。
     command: ["python", "-m", "codeqc.agent.server", "--app-port", "8080"]
+    # ★ 必须覆盖镜像里的 HEALTHCHECK：镜像默认探 8080/healthz（那是给主程序 codeqc 的），
+    #   agent 实际只监听 127.0.0.1:8770、健康端点是 /api/health。
+    #   不覆盖的话探针永远连不上 8080 → 一直虚报 unhealthy，而服务其实活得好好的。
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8770/api/health',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
     depends_on:
       - codeqc
     volumes:
