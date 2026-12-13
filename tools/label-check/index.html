@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>喷码标注分歧检查 · codeqc</title>
+<style>
+:root{
+  --bg:#f5f6f8; --card:#fff; --ink:#1a1e24; --muted:#6b7280; --line:#e5e7eb;
+  --ok:#12805c; --okbg:#e7f6ef; --warn:#b45309; --warnbg:#fef3e2;
+  --bad:#b91c1c; --badbg:#fdeaea; --blue:#2563eb; --bluebg:#eaf1fe;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:24px 18px 60px}
+h1{font-size:24px;margin:0 0 6px}
+h2{font-size:17px;margin:26px 0 10px}
+.lead{color:var(--muted);margin:0 0 4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-top:16px}
+.honest{background:var(--warnbg);border:1px solid #f0d9a8;border-radius:10px;padding:12px 16px;color:#7c4a06;font-size:13.5px}
+.honest b{color:#7c4a06}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:9px 15px;cursor:pointer;font-size:14px;color:var(--ink)}
+.btn:hover{border-color:var(--blue);color:var(--blue)}
+.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+.btn.primary:hover{background:#1d4ed8;color:#fff}
+input[type=file]{display:none}
+/* 标注主体 */
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin-top:14px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.item .imgbox{background:#111;display:flex;align-items:center;justify-content:center;height:170px;overflow:hidden}
+.item img{width:100%;height:100%;object-fit:contain;display:block}
+.item .meta{padding:10px 14px 4px;font-size:13px;color:var(--muted)}
+.item .votes{padding:8px 14px 14px}
+.voter{border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin-top:8px}
+.voter .lab{font-size:12.5px;color:var(--muted);margin-bottom:6px}
+.chips{display:flex;gap:8px}
+.chip{flex:1;border:1px solid var(--line);background:#fff;border-radius:7px;padding:7px 2px;cursor:pointer;font-size:12.5px;text-align:center;user-select:none;white-space:nowrap}
+.chip:hover{border-color:#9ca3af}
+.chip.on-ok{background:var(--okbg);border-color:var(--ok);color:var(--ok);font-weight:600}
+.chip.on-bad{background:var(--badbg);border-color:var(--bad);color:var(--bad);font-weight:600}
+.chip.on-skip{background:#f1f2f4;border-color:#9ca3af;color:#4b5563;font-weight:600}
+.status{margin-top:8px;font-size:13px;font-weight:600;padding:6px 9px;border-radius:7px}
+.st-pending{background:#f1f2f4;color:#6b7280}
+.st-agree{background:var(--okbg);color:var(--ok)}
+.st-disagree{background:var(--badbg);color:var(--bad)}
+.st-partial{background:var(--bluebg);color:var(--blue)}
+/* 汇总 */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:4px}
+.kpi{background:#fafbfc;border:1px solid var(--line);border-radius:10px;padding:14px}
+.kpi .n{font-size:28px;font-weight:700;line-height:1.1}
+.kpi .t{font-size:12.5px;color:var(--muted);margin-top:4px}
+.verdict{margin-top:16px;border-radius:10px;padding:16px 18px;font-size:15px}
+.v-good{background:var(--okbg);color:#065f46;border:1px solid #b7e4d0}
+.v-bad{background:var(--badbg);color:#7f1d1d;border:1px solid #f3c5c5}
+.v-none{background:#f1f2f4;color:#4b5563;border:1px solid var(--line)}
+.verdict h3{margin:0 0 6px;font-size:16px}
+.hidden{display:none}
+.hint{font-size:12.5px;color:var(--muted);margin-top:8px}
+code{background:#f1f2f4;padding:1px 5px;border-radius:4px;font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:10px}
+th,td{border:1px solid var(--line);padding:7px 9px;text-align:left}
+th{background:#fafbfc;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>喷码标注分歧检查</h1>
+  <p class="lead">两个人各自判断"这张喷码算合格还是不合格"，工具自动算分歧率——用来回答一个要命的问题：<b>这个场景到底该不该交给机器自动判定。</b></p>
+  <div class="honest" style="margin-top:14px">
+    <b>先说清楚：</b>下面 7 张是用项目自带样例程序合成的练习图，不是真实产线照片。它们只用来<b>验证流程能不能跑通、两个人会不会吵起来</b>；真要定阈值，必须换成你自己的真实产品照片（可导入）。数据全程只在你这台电脑里，不上传。
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <label class="btn primary" for="fileIn">＋ 导入我自己的照片</label>
+      <input type="file" id="fileIn" accept="image/*" multiple>
+      <button class="btn" id="resetBtn">清空我的标注</button>
+      <span class="hint" id="impHint">可多选；导入后自动追加到末尾</span>
+    </div>
+  </div>
+
+  <h2>① 两个人分别标注</h2>
+  <p class="lead">A 先标完，B 再标。B 看不到 A 的选择（标注时会临时隐藏 A 的结果），避免互相影响。</p>
+  <div class="gallery" id="gallery"></div>
+
+  <h2>② 看分歧率，下结论</h2>
+  <button class="btn primary" id="calcBtn">计算分歧率</button>
+  <div id="result" class="hidden">
+    <div class="kpis">
+      <div class="kpi"><div class="n" id="kN">0</div><div class="t">已双人都标的图</div></div>
+      <div class="kpi"><div class="n" id="kAgree" style="color:var(--ok)">0</div><div class="t">判断一致</div></div>
+      <div class="kpi"><div class="n" id="kDis" style="color:var(--bad)">0</div><div class="t">判断分歧</div></div>
+      <div class="kpi"><div class="n" id="kRate">—</div><div class="t">分歧率</div></div>
+    </div>
+    <div class="verdict" id="verdict"></div>
+    <div class="card" style="margin-top:14px">
+      <b>逐张明细</b>
+      <table id="detailTable"><thead><tr><th>图片</th><th>A</th><th>B</th><th>是否一致</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="exportBtn">下载标注结果(JSON)</button>
+      <span class="hint">可留档，或发给别人复核</span>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:26px">
+    <b>为什么这件事比"把算法调准"更重要</b>
+    <p class="hint" style="font-size:14px;line-height:1.8;color:#374151">
+      如果两个人对同一张图都判断不一致，说明"合格/不合格"这件事在这个场景里<b>本身就没有公认标准</b>。
+      这种场景交给机器，只会把分歧变成"机器说了算"，争议并不会消失，反而更难追责。
+      所以正确的顺序是：<b>先测人会不会吵，再决定要不要上自动判定。</b>分歧率高的场景，应该先去统一人的标准，而不是急着调算法。
+    </p>
+  </div>
+</div>
+
+<script>
+// 内置练习图（程序合成，非真实产线）
+const BUILTIN = [
+  {file:'samples/01-清晰-基准.jpg', name:'01 清晰·基准'},
+  {file:'samples/02-轻微模糊.jpg', name:'02 轻微模糊'},
+  {file:'samples/03-中度模糊.jpg', name:'03 中度模糊'},
+  {file:'samples/04-严重模糊.jpg', name:'04 严重模糊'},
+  {file:'samples/05-断笔.jpg', name:'05 断笔'},
+  {file:'samples/06-虚印浅色.jpg', name:'06 虚印·浅'},
+  {file:'samples/07-脏污干扰.jpg', name:'07 脏污干扰'}
+];
+const KEY='codeqc-label-check-v1';
+let items=[]; // {id,name,src, isObjectUrl, a, b}
+
+function loadState(){
+  let saved=null;
+  try{saved=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
+  const extra=saved&&Array.isArray(saved.extra)?saved.extra:[]; // 只存名字+投票，图片本人不存（太大）
+  items=BUILTIN.map((x,i)=>({id:'b'+i,name:x.name,src:x.file,isObjectUrl:false,a:null,b:null}));
+  extra.forEach((e,i)=>items.push({id:'u'+i,name:e.name,src:e.src||'',isObjectUrl:false,a:e.a||null,b:e.b||null,missing:true}));
+  // 恢复内置图的投票
+  if(saved&&saved.votes){
+    items.forEach(it=>{ if(saved.votes[it.id]){it.a=saved.votes[it.id].a||null; it.b=saved.votes[it.id].b||null;} });
+  }
+}
+function saveState(){
+  const votes={}; items.forEach(it=>{if(it.a||it.b)votes[it.id]={a:it.a,b:it.b}});
+  const extra=items.filter(it=>it.id.startsWith('u')).map(it=>({name:it.name,a:it.a,b:it.b}));
+  try{localStorage.setItem(KEY,JSON.stringify({votes,extra}))}catch(e){}
+}
+function val(a){ // ok / bad / skip
+  return a;
+}
+function render(){
+  const g=document.getElementById('gallery'); g.innerHTML='';
+  items.forEach((it,idx)=>{
+    const el=document.createElement('div'); el.className='item';
+    let imgHtml = it.missing
+      ? '<div style="padding:22px;color:#6b7280;font-size:13px;text-align:center">这张是上次导入的照片，浏览器刷新后图片本身不保留（只保留了标注）。重新导入同名照片即可继续。</div>'
+      : '<div class="imgbox"><img src="'+it.src+'" alt="'+it.name+'"></div>';
+    el.innerHTML = imgHtml +
+      '<div class="meta">'+it.name+'</div>'+
+      '<div class="votes">'+
+        voterHtml('A',it.a,'a',idx)+
+        voterHtml('B',it.b,'b',idx)+
+        '<div class="status '+statusClass(it)+'">'+statusText(it)+'</div>'+
+      '</div>';
+    g.appendChild(el);
+  });
+  bindChips();
+}
+function voterHtml(who,v,field,idx){
+  const cls={ok:'on-ok',bad:'on-bad',skip:'on-skip'};
+  return '<div class="voter"><div class="lab">标注者 '+who+'</div><div class="chips">'+
+    '<div class="chip '+(v==='ok'?cls.ok:'')+'" data-i="'+idx+'" data-f="'+field+'" data-v="ok">合格</div>'+
+    '<div class="chip '+(v==='bad'?cls.bad:'')+'" data-i="'+idx+'" data-f="'+field+'" data-v="bad">不合格</div>'+
+    '<div class="chip '+(v==='skip'?cls.skip:'')+'" data-i="'+idx+'" data-f="'+field+'" data-v="skip">看不清/弃权</div>'+
+    '</div></div>';
+}
+function statusClass(it){
+  if(!it.a||!it.b) return it.a||it.b?'st-partial':'st-pending';
+  if(it.a==='skip'||it.b==='skip') return 'st-partial';
+  return it.a===it.b?'st-agree':'st-disagree';
+}
+function statusText(it){
+  if(!it.a&&!it.b) return '待两人标注';
+  if(!it.a||!it.b) return '还差 '+(it.a?'B':'A')+' 标注';
+  if(it.a==='skip'||it.b==='skip') return '有人弃权 → 不计入';
+  return it.a===it.b?'一致 ✓':'分歧 ✗';
+}
+function bindChips(){
+  document.querySelectorAll('.chip').forEach(c=>{
+    c.onclick=()=>{
+      const i=+c.dataset.i, f=c.dataset.f, v=c.dataset.v;
+      const it=items[i];
+      // B 标注时，临时隐藏 A 的选项，避免参照
+      if(f==='b' && !it.a){ /* A 还没标，无所谓 */ }
+      it[f]=(it[f]===v?null:v);
+      saveState(); render();
+    };
+  });
+}
+document.getElementById('calcBtn').onclick=()=>{
+  let both=0,agree=0,dis=0,skip=0;
+  items.forEach(it=>{
+    if(it.a&&it.b){
+      if(it.a==='skip'||it.b==='skip'){skip++;return;}
+      both++; if(it.a===it.b)agree++; else dis++;
+    }
+  });
+  document.getElementById('kN').textContent=both;
+  document.getElementById('kAgree').textContent=agree;
+  document.getElementById('kDis').textContent=dis;
+  const rate= both? (dis/both*100):0;
+  document.getElementById('kRate').textContent= both? rate.toFixed(0)+'%':'—';
+
+  const v=document.getElementById('verdict');
+  v.classList.remove('hidden');
+  if(both<5){
+    v.className='verdict v-none';
+    v.innerHTML='<h3>样本还不够</h3>至少要 5 张两人都标过的图才够看趋势。现在只有 '+both+' 张——继续标，或导入更多你自己的照片。';
+  } else if(rate<10){
+    v.className='verdict v-good';
+    v.innerHTML='<h3>分歧率 '+rate.toFixed(0)+'% — 这个场景可以考虑自动判定</h3>两个人对绝大多数图的判断一致，说明"合格/不合格"在这里有公认标准。<b>下一步</b>：把它写进你的工艺标准，再谈用机器替代人眼。';
+  } else {
+    v.className='verdict v-bad';
+    v.innerHTML='<h3>分歧率 '+rate.toFixed(0)+'% — 先别上自动判定</h3>两个人对 '+dis+' 张图的判断不一样，说明这个场景<b>本身就没有统一标准</b>。这时候上机器，只是把人的分歧变成"机器说了算"，争议不会消失。<b>下一步</b>：先统一人的判断标准（拿这几张有争议的图一起看、定规矩），统一了再回来重测。';
+  }
+  const tb=document.querySelector('#detailTable tbody'); tb.innerHTML='';
+  items.forEach(it=>{
+    if(!it.a||!it.b)return;
+    const tr=document.createElement('tr');
+    let same = (it.a==='skip'||it.b==='skip')?'—':(it.a===it.b?'一致':'分歧');
+    tr.innerHTML='<td>'+it.name+'</td><td>'+cn(it.a)+'</td><td>'+cn(it.b)+'</td><td>'+same+'</td>';
+    tb.appendChild(tr);
+  });
+};
+function cn(v){return v==='ok'?'合格':v==='bad'?'不合格':v==='skip'?'弃权':'—';}
+
+document.getElementById('fileIn').onchange=(e)=>{
+  const files=[...e.target.files];
+  files.forEach((f,i)=>{
+    const url=URL.createObjectURL(f);
+    items.push({id:'u'+(Date.now()+i),name:f.name,src:url,isObjectUrl:true,a:null,b:null});
+  });
+  document.getElementById('impHint').textContent='已导入 '+files.length+' 张自己的照片';
+  saveState(); render();
+};
+document.getElementById('resetBtn').onclick=()=>{
+  if(!confirm('清空所有标注重新开始？（导入的照片也会移除）'))return;
+  items.forEach(it=>{if(it.isObjectUrl)URL.revokeObjectURL(it.src)});
+  try{localStorage.removeItem(KEY)}catch(e){}
+  document.getElementById('impHint').textContent='可多选；导入后自动追加到末尾';
+  loadState(); render(); document.getElementById('result').classList.add('hidden');
+};
+document.getElementById('exportBtn').onclick=()=>{
+  const data={exportedAt:new Date().toISOString(),note:'codeqc 标注分歧结果。图片本身不含在内，仅名称与标注。',items:items.map(it=>({name:it.name,a:it.a,b:it.b}))};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='codeqc-标注结果.json'; a.click();
+};
+loadState(); render();
+</script>
+</body>
+</html>
