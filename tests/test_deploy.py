@@ -236,6 +236,57 @@ def test_mysql_init_uses_json_type():
     assert "metrics_json JSON" in sql
 
 
+def test_mysql_init_columns_match_schema():
+    """★ init SQL 的列必须与 schema.py 逐列一致（后者是唯一真相源）。
+
+    2026-12-13 真机验收踩到的坑：schema.py 加了 device_id，init SQL 没跟。
+    首次建库建出旧结构，后果有两个，都很隐蔽：
+      1. 应用层 INSERT 带 device_id → 报 unknown column
+      2. 唯一索引不带 device_id → 两工位同小时同配方互相覆盖，
+         汇总少一半但不报错，看起来一切正常
+    只靠人记得同步是靠不住的，这里用生成器结果逐列比对。
+    """
+    import sys
+    sys.path.insert(0, str(ROOT / "src"))
+    from codeqc.capabilities import schema  # noqa: E402
+
+    sql = (ROOT / "deploy" / "mysql-init" / "01-schema.sql").read_text(
+        encoding="utf-8")
+    for table in ("judge_log", "stat_hourly", "mes_outbox"):
+        m = re.search(
+            rf"CREATE TABLE IF NOT EXISTS {table}\s*\((.*?)\)\s*ENGINE",
+            sql, re.S)
+        assert m, f"init SQL 找不到 {table} 的建表语句"
+        cols = []
+        for line in m.group(1).splitlines():
+            line = line.strip()
+            if (not line or line.startswith("--")
+                    or re.match(r"(INDEX|PRIMARY|UNIQUE|KEY|CONSTRAINT)\b", line)):
+                continue
+            cm = re.match(r"([a-z_][a-z0-9_]*)\s+[A-Z]", line)
+            if cm:
+                cols.append(cm.group(1))
+        expected = schema.column_names(table)
+        assert cols == expected, (
+            f"{table} 列不一致：init={cols} / schema={expected}。"
+            "请改 schema.py 后重新生成 init SQL（见文件头注释）")
+
+
+def test_mysql_init_unique_index_has_device():
+    """★ stat_hourly 的唯一索引必须带 device_id。
+
+    不带的话两个工位在同一小时、同一配方的记录会互相覆盖 ——
+    汇总数字少一半，而且不报错，是最难查的一类 bug。
+    """
+    sql = (ROOT / "deploy" / "mysql-init" / "01-schema.sql").read_text(
+        encoding="utf-8")
+    m = re.search(r"CREATE UNIQUE INDEX uniq_stat ON stat_hourly\(([^)]+)\)", sql)
+    assert m, "缺 uniq_stat 唯一索引"
+    idx_cols = [c.strip() for c in m.group(1).split(",")]
+    assert idx_cols[0] == "device_id", (
+        f"uniq_stat 首列必须是 device_id，实际是 {idx_cols}")
+
+
 # ══ 六、构建上下文排除 ═════════════════════════════════
 def test_dockerignore_excludes_venv():
     """★ .venv 必须排除。

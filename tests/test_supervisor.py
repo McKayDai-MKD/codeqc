@@ -12,12 +12,23 @@
 
 import json
 import threading
+import time
 from http.server import ThreadingHTTPServer
 
 import pytest
 
 from codeqc.supervisor import Puller, Supervisor
-from codeqc.supervisor.server import Store, make_handler
+from codeqc.supervisor.server import Store, make_handler, _hour_key
+
+
+def _now_hour() -> str:
+    """当前小时，格式与 Store 的 hour 键一致。
+
+    ★ 不能写死日期（如 2026-12-12T10）：per_device/recent_hours 按
+      "最近 N 小时"过滤，写死的日子过一天就掉出窗口，测试随机变红。
+      2026-12-13 就踩到过（CI 隔天挂，本地却一直是绿的）。
+    """
+    return _hour_key(time.time())
 
 
 # ══ 一、只读边界（最重要）══════════════════════════════
@@ -137,8 +148,9 @@ def test_snapshot_only_counts_online_in_totals():
 # ══ 三、汇总库 ═════════════════════════════════════════
 def test_store_upsert_and_query(tmp_path):
     st = Store(tmp_path / "s.db")
-    st.upsert_hourly("line-a", "2026-12-12T10", 100, 5, 90.0, 3600)
-    st.upsert_hourly("line-a", "2026-12-12T10", 120, 6, 91.0, 3600)
+    h = _now_hour()
+    st.upsert_hourly("line-a", h, 100, 5, 90.0, 3600)
+    st.upsert_hourly("line-a", h, 120, 6, 91.0, 3600)
     rows = st.recent_hours(24)
     assert len(rows) == 1
     assert rows[0]["total"] == 120, "UPSERT 没覆盖旧值"
@@ -147,8 +159,9 @@ def test_store_upsert_and_query(tmp_path):
 
 def test_store_per_device(tmp_path):
     st = Store(tmp_path / "s.db")
-    st.upsert_hourly("a", "2026-12-12T10", 50, 1, 10, 3600)
-    st.upsert_hourly("b", "2026-12-12T10", 80, 3, 10, 1800)
+    h = _now_hour()
+    st.upsert_hourly("a", h, 50, 1, 10, 3600)
+    st.upsert_hourly("b", h, 80, 3, 10, 1800)
     d = st.per_device(24)
     assert len(d) == 2
     assert {x["device_id"] for x in d} == {"a", "b"}
@@ -158,8 +171,9 @@ def test_store_per_device(tmp_path):
 def test_store_aggregates_across_devices(tmp_path):
     """全厂趋势要把各工位加在一起。"""
     st = Store(tmp_path / "s.db")
-    st.upsert_hourly("a", "2026-12-12T10", 30, 1, 10, 3600)
-    st.upsert_hourly("b", "2026-12-12T10", 70, 2, 10, 3600)
+    h = _now_hour()
+    st.upsert_hourly("a", h, 30, 1, 10, 3600)
+    st.upsert_hourly("b", h, 70, 2, 10, 3600)
     rows = st.recent_hours(24)
     assert rows[0]["total"] == 100
     st.close()

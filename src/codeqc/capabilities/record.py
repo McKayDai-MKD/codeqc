@@ -262,11 +262,26 @@ class Record(BaseCapability):
                     password=os.environ.get("CODEQC_DB_PASS", ""),
                     database=os.environ.get("CODEQC_DB_NAME", "codeqc"),
                 )
-                # 建表用方言版 DDL
+                # 建表：只建表（CREATE TABLE IF NOT EXISTS），不含索引。
+                # ★ 不能用 _schema.ddl("mysql")：它把索引也带上，而 MySQL 8.0
+                #   不支持 CREATE INDEX IF NOT EXISTS，第二次启动时索引已存在，
+                #   报 1061 Duplicate key → 整块抛 DbError → 静默降级到 SQLite。
+                #   后果极其隐蔽：数据悄悄写进本地文件，界面还显示在 MySQL。
                 from . import schema as _schema
-                for stmt in _schema.ddl("mysql").split(";"):
+                for stmt in _schema.tables_ddl("mysql").split(";"):
                     if stmt.strip():
-                        self._db.execute(stmt)
+                        try:
+                            self._db.execute(stmt)
+                        except Exception:
+                            pass      # 表已存在（IF NOT EXISTS）不该让系统起不来
+                # 索引：单独建，逐条容错。已存在(1061)、列暂缺(1054)都跳过，
+                # 等迁移补完列后由下面的通用 index_ddl 段再兜一次。
+                for stmt in _schema.index_ddl("mysql").split(";"):
+                    if stmt.strip():
+                        try:
+                            self._db.execute(stmt)
+                        except Exception:
+                            pass
                 self._db.commit()
             except DbError as e:
                 # ★ MySQL 连不上时**不能直接崩** ——
@@ -287,9 +302,14 @@ class Record(BaseCapability):
         #   顺序错了会静默失败 —— 见 _open_sqlite 里的注释。
         self._migrate()
         # ★ 索引在建表 + 迁移之后建 —— 否则老库上引用新列的索引建不出来。
+        #   ★ 方言要按实际后端选：MySQL 8.0 不认 SQLite 的
+        #     CREATE INDEX IF NOT EXISTS，用错方言索引一条都建不出来
+        #     （虽然被 try 吞掉不崩，但查询会全表扫）。
+        #   注意 actual 可能是 "sqlite(fallback)"，用 startswith 判断。
+        idx_dialect = "mysql" if str(actual).startswith("mysql") else "sqlite"
         try:
             from . import schema as _schema2
-            for stmt in _schema2.index_ddl("sqlite").split(";"):
+            for stmt in _schema2.index_ddl(idx_dialect).split(";"):
                 if stmt.strip():
                     try:
                         self._db.execute(stmt)

@@ -26,7 +26,10 @@ x-logging: &default-logging
 services:
   # ═══ 主程序：流水线 + 界面 ═══
   codeqc:
-    build: .
+    build:
+      context: .
+      target: base          # ★ 只构建 base（不含 OCR）。不写 target 会构建最后
+                            #   一个 stage(with-ocr)，白白多下 2GB paddle。
     image: codeqc:latest
     container_name: codeqc
     restart: unless-stopped
@@ -75,16 +78,19 @@ services:
   #   打进 codeqc 容器的话，主程序崩了容器就重启，
   #   守护逻辑根本没机会执行 —— 那守护就白设计了。
   agent:
-    build: .
+    build:
+      context: .
+      target: base
     image: codeqc:latest
     container_name: codeqc-agent
     restart: unless-stopped
     logging: *default-logging
-    # ★ agent 默认拒绝监听 0.0.0.0（安全设计，防止无签名升级包暴露）。
-    #   但容器内部通信必须能通，所以显式给容器 IP 段内的地址。
-    #   用 0.0.0.0 的话代码会自动降级到 127.0.0.1，容器外就接不到了。
-    command: ["python", "-m", "codeqc.agent.server",
-              "--host", "0.0.0.0", "--app-port", "8080"]
+    # ★ agent 默认只监听 127.0.0.1（安全设计：无签名升级包绝不暴露到外网）。
+    #   容器内它通过 docker.sock 守护本机主程序，不需要跨机访问，127.0.0.1 足够。
+    #   ★ 绝不能传 --host 0.0.0.0：validate_bind 会直接拒绝启动（不是降级），
+    #     容器会无限重启。多工位(L2)要让上位机跨机访问时，另用
+    #     --host <本机局域网IP> --allow-lan，并配 CODEQC_AGENT_TOKEN。
+    command: ["python", "-m", "codeqc.agent.server", "--app-port", "8080"]
     depends_on:
       - codeqc
     volumes:
@@ -108,7 +114,9 @@ services:
   # ★ 它只拉数据，不下命令。挂了/删了都不影响任何产线。
   supervisor:
     profiles: ["supervisor"]
-    build: .
+    build:
+      context: .
+      target: base
     image: codeqc:latest
     container_name: codeqc-supervisor
     restart: unless-stopped
