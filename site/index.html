@@ -314,7 +314,7 @@
     </div>
     <div class="metric">
       <div class="m-k">自动化测试</div>
-      <div class="m-v">490<span class="unit">项</span></div>
+      <div class="m-v">492<span class="unit">项</span></div>
       <div class="m-n">pytest 秒级跑完 · 另有 17 个脚本式</div>
     </div>
     <div class="metric">
@@ -911,7 +911,7 @@
           <li>Modbus TCP、PLC 线圈触发</li>
           <li>SQLite 归档，双表设计</li>
           <li>守护进程：原子升级、断电回滚</li>
-          <li>490 项 pytest + 17 个脚本式测试</li>
+          <li>492 项 pytest + 17 个脚本式测试</li>
         </ul>
       </div>
 
@@ -924,7 +924,7 @@
           <li><code>codeqc quality</code> 命令</li>
           <li>基线 / 漂移 / 超标预测 + 告警外发</li>
           <li>L2 上位机 + L4 离线包</li>
-          <li>ESXi 真机验收（490 通过 / 2 跳过）</li>
+          <li>ESXi 真机验收（490 通过 / 2 跳过 · 当次基线）</li>
         </ul>
       </div>
 
@@ -1561,7 +1561,7 @@
 <pre><span class="p">pip install</span> pytest
 <span class="p">pytest tests/</span> -q
 
-<span class="c"># 490 passed, 2 skipped</span>
+<span class="c"># 492 passed, 2 skipped</span>
 <span class="c"># 跑不动就是环境问题</span></pre>
       </div>
 
@@ -1764,7 +1764,7 @@
     </div>
 
     <p style="margin-top:16px;font-size:12.5px;color:var(--c-faint);font-family:var(--mono)">
-      注：<code>pytest tests/</code> 一项命令跑完 490 项（约 45 秒）；
+      注：<code>pytest tests/</code> 一项命令跑完 492 项（约 45 秒）；
       另有 17 个需要独立进程的脚本式测试，用 <code>bash runall.sh</code> 跑。
       数字不与机器绑定，但会随输入图分辨率变化。
     </p>
@@ -1847,7 +1847,7 @@
         不必相信这份文档。clone 下来跑四条命令，<b>其中两条不需要装 2GB 的 OCR 模型</b>：
       </p>
       <pre style="margin:0 0 12px;padding:12px 14px;background:var(--c-void);border:1px solid var(--c-line);border-radius:5px;overflow-x:auto;font-size:12px;line-height:1.9;color:var(--c-text)"><code>pip install -e . pytest &amp;&amp; pytest tests/ -q
-<span style="color:var(--c-dim)">  → 490 passed，45 秒。跑不动说明我们连测试都是摆设。</span>
+<span style="color:var(--c-dim)">  → 492 passed，45 秒。跑不动说明我们连测试都是摆设。</span>
 
 codeqc quality examples/sample-box.jpg
 <span style="color:var(--c-dim)">  → 五项有值、三项标"缺输入"并说明缺什么。不给假的分。</span>

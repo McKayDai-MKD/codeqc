@@ -118,7 +118,7 @@ RK3588 这类芯片单颗 800–1500 元，理论算力足够，
 
 ```bash
 pip install -e . pytest && pytest tests/ -q
-# → 490 passed，45 秒
+# → 492 passed，45 秒
 
 codeqc quality examples/sample-box.jpg
 # → 五项有值，三项标"缺输入"并说明缺什么。不给假的分

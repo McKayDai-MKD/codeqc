@@ -46,7 +46,7 @@ codeqc profiles --devices 5                    # 我有 5 个工位
 
 | 项 | 结果 |
 |---|---|
-| 测试套件 | 490 passed / 2 skipped |
+| 测试套件 | 492 passed / 2 skipped |
 | Docker 构建 | 4 容器 healthy，`/healthz`、`/api/readiness`、三张表齐全 |
 | 多机汇总 | 2 个 agent + 1 上位机，`/api/devices` 两工位在线，杀一台立刻标离线 |
 | 离线包 | Linux 出真包 539MB，含 codeqc/mysql/redis 三镜像 + manylinux wheel，17 项 SHA256 全对 |
@@ -165,7 +165,7 @@ sudo ./install.sh
 ```bash
 # ① 测试真的能跑（不是摆设）—— 不需要装 2GB 的 OCR 模型
 pip install -e . pytest && pytest tests/ -q
-# 期望：275 passed，约 16 秒
+# 期望：492 passed，约 44 秒
 
 # ② 出质量体检单 —— 也不需要 OCR
 codeqc quality examples/sample-box.jpg
@@ -326,7 +326,7 @@ python -m codeqc.engine.ui_server --pipeline pipelines/example-metal.yaml --port
 | 常驻吞吐 | **68 件/分钟** |
 | 内存 | 60 秒连续跑无增长 |
 | 断电恢复 | 升级中/切换后/运行中 三个阶段均通过 |
-| 测试 | **490 项** |
+| 测试 | **492 项** |
 
 ### 3. 诚实说明哪里不行
 
@@ -741,7 +741,7 @@ codeqc 业务层（相机 → 预处理 → OCR → 判定）
 
 ### 已完成（v0.1.0）
 
-- 七层架构 + 11 个可编排的能力单元，490 项测试
+- 七层架构 + 11 个可编排的能力单元，492 项测试
 - 三块界面（生产 / 统计 / 参数），零安装
 - Modbus TCP、PLC 线圈触发、SQLite 归档
 - 守护进程：原子升级、断电三阶段回滚、遥测
@@ -756,7 +756,7 @@ codeqc 业务层（相机 → 预处理 → OCR → 判定）
 | `codeqc quality` 命令 | 一条命令对单张图出体检单 |
 | 基线 / 漂移监控 / 超标预测 | 一键建基线、漂移告警、外发通道、`还有多久会超标` |
 | L2 上位机 + L4 离线包 | 多工位汇总看板、全离线部署包 |
-| ESXi 真机验收 | 490 通过 / 2 跳过，Docker / 多机 / 离线包 / 模拟断电全过 |
+| ESXi 真机验收 | 490 通过 / 2 跳过（当次基线；现为 492 项），Docker / 多机 / 离线包 / 模拟断电全过 |
 
 ### 正在做（v0.2.x）
 
@@ -843,7 +843,7 @@ nodes:
 ```bash
 pip install -e ".[full]" pytest
 
-# 490 项，约 35 秒（不需要 OCR 模型）
+# 492 项，约 44 秒（不需要 OCR 模型）
 pytest tests/
 
 # 单个模块
@@ -854,7 +854,7 @@ pytest tests/test_drift.py -v
 
 | 类型 | 数量 | 跑法 | 为什么分开 |
 |---|---|---|---|
-| pytest 风格 | 490 项 | `pytest tests/` | 快，可并行，CI 用这个 |
+| pytest 风格 | 492 项 | `pytest tests/` | 快，可并行，CI 用这个 |
 | 脚本式 | 17 个文件 | `bash runall.sh` 或 `python tests/xxx.py` | 需要独立进程 + 固定执行顺序（起服务、占端口、改环境变量） |
 
 `tests/conftest.py` 会自动识别脚本式文件并排除出 pytest 收集，
@@ -905,7 +905,7 @@ pytest tests/test_drift.py -v
 
 ## 已知的边界
 
-这套东西跑过 490 项自动化测试，**但没在真实产线上跑过一分钟**。
+这套东西跑过 492 项自动化测试，**但没在真实产线上跑过一分钟**。
 
 如果你打算用，建议先做一件事：**拿你自己的图跑一遍 `codeqc run`，看结果对不对。**
 这比看文档有用。
