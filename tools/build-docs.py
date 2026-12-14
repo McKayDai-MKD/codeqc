@@ -1273,18 +1273,32 @@ def main() -> int:
         "#   其余两种形态（无斜杠、.html）一律 301 到规范形态，消除重复页。",
         "",
     ]
-    for name, _title, _desc in PAGES:
-        if not (DOCS / name).exists():
-            continue
-        s = name.replace(".md", "")
-        redirects.append(f"/docs/{s}.html".ljust(37) + f"/docs/{s}/".ljust(34) + "301")
-        redirects.append(f"/docs/{s}".ljust(37) + f"/docs/{s}/".ljust(34) + "301")
     # 落地页同样三种形态归一。guides 是这一轮新增的目录，
     # 不写这三行的话 /guides/x、/guides/x.html 会和 /guides/x/ 同时 200，
     # 重演 12-14 文档区那次「整批判成备用网页」的事故。
+    #
+    # ★ 坑：原来是 f"...".ljust(37)，靠写字宽对齐。文档名短（≤26 字符）
+    #   时对齐有效，但 guides 的 slug 长达 40 字符（如
+    #   inkjet-ocv-open-source-vs-commercial），ljust 不截断也不补负号，
+    #   结果是「/guides/x.html/guides/x/301」整条粘连成一行 —— CF 把
+    #   第一个字段当路径、第二个字段当成 "/guides/x/301"（斜杠后带 301
+    #   字样），于是线上出现 302 跳到 ".../x/301" 这种坏地址。
+    #   Windows 本地测不出来，因为 _redirects 只在 CF 侧解析。
+    #   改成先算最宽字段再 pad，长度不再依赖文件名。
+    _rrows = []
+    for name, _title, _desc in PAGES:
+        if (DOCS / name).exists():
+            s = name.replace(".md", "")
+            _rrows.append((f"/docs/{s}.html", f"/docs/{s}/"))
+            _rrows.append((f"/docs/{s}", f"/docs/{s}/"))
     for gslug, _sz, _mod, _m in guides_built:
-        redirects.append(f"/guides/{gslug}.html".ljust(37) + f"/guides/{gslug}/".ljust(34) + "301")
-        redirects.append(f"/guides/{gslug}".ljust(37) + f"/guides/{gslug}/".ljust(34) + "301")
+        _rrows.append((f"/guides/{gslug}.html", f"/guides/{gslug}/"))
+        _rrows.append((f"/guides/{gslug}", f"/guides/{gslug}/"))
+    if _rrows:
+        _w1 = max(len(a) for a, _b in _rrows) + 2
+        _w2 = max(len(b) for _a, b in _rrows) + 2
+        for a, b in _rrows:
+            redirects.append(a.ljust(_w1) + b.ljust(_w2) + "301")
     redirects += [
         "",
         "# ── 静态资源与文档站放行（必须排在 301 之后）──",
@@ -1296,6 +1310,9 @@ def main() -> int:
         "",
         "# 百度站长验证文件：校验器既不跟跳转也不接受重写，必须真是「路径 = 文件名+.html」",
         "/baidu_verify_codeva-8C5uJCEuXz.html  /baidu_verify_codeva-8C5uJCEuXz.html  200",
+        "",
+        "# IndexNow key 文件（Bing / Yandex 快速收录校验用，正文必须是 key 本身）",
+        "/44b17413d88f486db641e823d76d1060d3991c1b.txt  /44b17413d88f486db641e823d76d1060d3991c1b.txt  200",
         "",
         "# 不设 /* 兜底：原先的 /* → /index.html 200 让任意垃圾路径都返回 200 首页，",
         "# 制造大量软 404。删掉后交给站点根 404.html，由 CF Pages 自动返回 404。",

@@ -2,34 +2,34 @@
 #   文档页规范形态 = /docs/X/（带尾斜杠），与 sitemap / canonical / 站内链接一致。
 #   其余两种形态（无斜杠、.html）一律 301 到规范形态，消除重复页。
 
-/docs/DIFFICULTIES.html              /docs/DIFFICULTIES/               301
-/docs/DIFFICULTIES                   /docs/DIFFICULTIES/               301
-/docs/ARCHITECTURE.html              /docs/ARCHITECTURE/               301
-/docs/ARCHITECTURE                   /docs/ARCHITECTURE/               301
-/docs/QUALITY-STANDARDS.html         /docs/QUALITY-STANDARDS/          301
-/docs/QUALITY-STANDARDS              /docs/QUALITY-STANDARDS/          301
-/docs/VERIFIER-INTEGRATION.html      /docs/VERIFIER-INTEGRATION/       301
-/docs/VERIFIER-INTEGRATION           /docs/VERIFIER-INTEGRATION/       301
-/docs/CALIBRATION-MAINTENANCE.html   /docs/CALIBRATION-MAINTENANCE/    301
-/docs/CALIBRATION-MAINTENANCE        /docs/CALIBRATION-MAINTENANCE/    301
-/docs/ALERTING.html                  /docs/ALERTING/                   301
-/docs/ALERTING                       /docs/ALERTING/                   301
-/docs/DOWNSTREAM.html                /docs/DOWNSTREAM/                 301
-/docs/DOWNSTREAM                     /docs/DOWNSTREAM/                 301
-/docs/PORTING.html                   /docs/PORTING/                    301
-/docs/PORTING                        /docs/PORTING/                    301
-/docs/UI-DESIGN.html                 /docs/UI-DESIGN/                  301
-/docs/UI-DESIGN                      /docs/UI-DESIGN/                  301
-/docs/CAPABILITY-GAPS.html           /docs/CAPABILITY-GAPS/            301
-/docs/CAPABILITY-GAPS                /docs/CAPABILITY-GAPS/            301
-/guides/dpm-metal-laser-vs-iso-15415.html/guides/dpm-metal-laser-vs-iso-15415/301
-/guides/dpm-metal-laser-vs-iso-15415 /guides/dpm-metal-laser-vs-iso-15415/301
-/guides/inkjet-ocv-line-speed.html   /guides/inkjet-ocv-line-speed/    301
-/guides/inkjet-ocv-line-speed        /guides/inkjet-ocv-line-speed/    301
-/guides/inkjet-ocv-open-source-vs-commercial.html/guides/inkjet-ocv-open-source-vs-commercial/301
-/guides/inkjet-ocv-open-source-vs-commercial/guides/inkjet-ocv-open-source-vs-commercial/301
-/guides/inkjet-pass-fail-criteria.html/guides/inkjet-pass-fail-criteria/301
-/guides/inkjet-pass-fail-criteria    /guides/inkjet-pass-fail-criteria/301
+/docs/DIFFICULTIES.html                            /docs/DIFFICULTIES/                            301
+/docs/DIFFICULTIES                                 /docs/DIFFICULTIES/                            301
+/docs/ARCHITECTURE.html                            /docs/ARCHITECTURE/                            301
+/docs/ARCHITECTURE                                 /docs/ARCHITECTURE/                            301
+/docs/QUALITY-STANDARDS.html                       /docs/QUALITY-STANDARDS/                       301
+/docs/QUALITY-STANDARDS                            /docs/QUALITY-STANDARDS/                       301
+/docs/VERIFIER-INTEGRATION.html                    /docs/VERIFIER-INTEGRATION/                    301
+/docs/VERIFIER-INTEGRATION                         /docs/VERIFIER-INTEGRATION/                    301
+/docs/CALIBRATION-MAINTENANCE.html                 /docs/CALIBRATION-MAINTENANCE/                 301
+/docs/CALIBRATION-MAINTENANCE                      /docs/CALIBRATION-MAINTENANCE/                 301
+/docs/ALERTING.html                                /docs/ALERTING/                                301
+/docs/ALERTING                                     /docs/ALERTING/                                301
+/docs/DOWNSTREAM.html                              /docs/DOWNSTREAM/                              301
+/docs/DOWNSTREAM                                   /docs/DOWNSTREAM/                              301
+/docs/PORTING.html                                 /docs/PORTING/                                 301
+/docs/PORTING                                      /docs/PORTING/                                 301
+/docs/UI-DESIGN.html                               /docs/UI-DESIGN/                               301
+/docs/UI-DESIGN                                    /docs/UI-DESIGN/                               301
+/docs/CAPABILITY-GAPS.html                         /docs/CAPABILITY-GAPS/                         301
+/docs/CAPABILITY-GAPS                              /docs/CAPABILITY-GAPS/                         301
+/guides/dpm-metal-laser-vs-iso-15415.html          /guides/dpm-metal-laser-vs-iso-15415/          301
+/guides/dpm-metal-laser-vs-iso-15415               /guides/dpm-metal-laser-vs-iso-15415/          301
+/guides/inkjet-ocv-line-speed.html                 /guides/inkjet-ocv-line-speed/                 301
+/guides/inkjet-ocv-line-speed                      /guides/inkjet-ocv-line-speed/                 301
+/guides/inkjet-ocv-open-source-vs-commercial.html  /guides/inkjet-ocv-open-source-vs-commercial/  301
+/guides/inkjet-ocv-open-source-vs-commercial       /guides/inkjet-ocv-open-source-vs-commercial/  301
+/guides/inkjet-pass-fail-criteria.html             /guides/inkjet-pass-fail-criteria/             301
+/guides/inkjet-pass-fail-criteria                  /guides/inkjet-pass-fail-criteria/             301
 
 # ── 静态资源与文档站放行（必须排在 301 之后）──
 /assets/*      /assets/:splat      200
@@ -40,6 +40,9 @@
 
 # 百度站长验证文件：校验器既不跟跳转也不接受重写，必须真是「路径 = 文件名+.html」
 /baidu_verify_codeva-8C5uJCEuXz.html  /baidu_verify_codeva-8C5uJCEuXz.html  200
+
+# IndexNow key 文件（Bing / Yandex 快速收录校验用，正文必须是 key 本身）
+/44b17413d88f486db641e823d76d1060d3991c1b.txt  /44b17413d88f486db641e823d76d1060d3991c1b.txt  200
 
 # 不设 /* 兜底：原先的 /* → /index.html 200 让任意垃圾路径都返回 200 首页，
 # 制造大量软 404。删掉后交给站点根 404.html，由 CF Pages 自动返回 404。
