@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>金属激光刻印为什么不能用 ISO 15415 判等级</title>
+<meta name="description" content="ISO 15415 假设黑墨印白纸，钢铝钛上的激光点刻是灰对灰，这套假设直接崩。要用 ISO/IEC TR 29158 的四种照明与 Cell Contrast，报告还必须写明照明角度。">
+<link rel="canonical" href="https://codeqc.net/guides/dpm-metal-laser-vs-iso-15415/">
+<meta property="article:modified_time" content="2026-12-14">
+<meta property="og:type" content="article">
+<meta property="og:title" content="金属激光刻印为什么不能用 ISO 15415 判等级">
+<meta property="og:description" content="ISO 15415 假设黑墨印白纸，钢铝钛上的激光点刻是灰对灰，这套假设直接崩。要用 ISO/IEC TR 29158 的四种照明与 Cell Contrast，报告还必须写明照明角度。">
+<meta property="og:url" content="https://codeqc.net/guides/dpm-metal-laser-vs-iso-15415/">
+<meta property="og:site_name" content="codeqc">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://codeqc.net/assets/og-cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/guides/docs.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "Article",
+   "headline": "金属激光刻印为什么不能用 ISO 15415 判等级",
+   "description": "ISO 15415 假设黑墨印白纸，钢铝钛上的激光点刻是灰对灰，这套假设直接崩。要用 ISO/IEC TR 29158 的四种照明与 Cell Contrast，报告还必须写明照明角度。",
+   "url": "https://codeqc.net/guides/dpm-metal-laser-vs-iso-15415/",
+   "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://codeqc.net/guides/dpm-metal-laser-vs-iso-15415/"
+   },
+   "dateModified": "2026-12-14",
+   "inLanguage": "zh-CN",
+   "author": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   },
+   "publisher": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "首页",
+     "item": "https://codeqc.net/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "指南",
+     "item": "https://codeqc.net/guides/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "金属激光刻印为什么不能用 ISO 15415 判等级",
+     "item": "https://codeqc.net/guides/dpm-metal-laser-vs-iso-15415/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">指南</span>
+    </div>
+    <nav class="nav" id="nav">
+      <a class="nav-flat" href="/guides/">全部指南</a>
+      <a class="nav-flat" href="/docs/">文档</a>
+      <a class="nav-flat" href="/">首页</a>
+    </nav>
+    <button class="burger" id="burger" aria-label="菜单" aria-expanded="false">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 6h14M3 10h14M3 14h14"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<div class="docs-wrap">
+  <aside class="docs-side">
+    <div class="side-title">本页目录</div>
+    <ul class="side-toc">
+      <li><a href="#一句话说清错在哪" class="d2">一句话说清错在哪</a></li>
+      <li><a href="#29158-换了三样东西" class="d2">29158 换了三样东西</a></li>
+      <li><a href="#一照明从一种变成四种" class="d3">一、照明从一种变成四种</a></li>
+      <li><a href="#二参数换名了" class="d3">二、参数换名了</a></li>
+      <li><a href="#三门槛不同" class="d3">三、门槛不同</a></li>
+      <li><a href="#报告里必须写照明角度" class="d2">报告里必须写照明角度</a></li>
+      <li><a href="#那自己拍的照片能不能算-dpm-等级" class="d2">那自己拍的照片能不能算 DPM 等级</a></li>
+      <li><a href="#实际怎么落地" class="d2">实际怎么落地</a></li>
+      <li><a href="#一个判断多数人其实需要的是场景一" class="d2">一个判断：多数人其实需要的是场景一</a></li>
+      <li><a href="#一个诚实的边界" class="d2">一个诚实的边界</a></li>
+    </ul>
+  </aside>
+
+  <main id="main">
+    <article class="docs-body">
+      <div class="docs-kicker">指南 · codeqc</div>
+      <h1>金属件上的激光刻印，为什么不能套二维码那套标准</h1>
+      <p class="guide-lede">这不是"更严格一点"的问题，是整套假设不成立。用 15415 判金属刻印，数字照样算得出来，看着很正常，但依据是错的 —— 这是业内最常见、也最隐蔽的一个错。</p>
+      <p class="guide-meta">最后更新 2026-12-14</p>
+<h2 id="一句话说清错在哪">一句话说清错在哪</h2>
+<p><b>ISO/IEC 15415 是为"黑墨印白纸"写的。</b></p>
+<p>它有两个前提假设：</p>
+<ol>
+<li>照明固定 90°（垂直打光）</li>
+<li>用 50% 的二值阈值把图像切成黑白</li>
+</ol>
+<p>黑墨印在白纸上，"亮"和"暗"差得很远，这个假设完全成立。</p>
+<p>到了钢、铝、钛上的激光刻印，情况变了：<b>灰对灰。</b> 刻痕是深一点的灰，母材是浅一点的灰，差值可能只有 10%–20%。 这时候"50% 阈值"这个前提直接崩掉 —— 阈值切出来的不是码，是噪声。</p>
+<h2 id="29158-换了三样东西">29158 换了三样东西</h2>
+<p>ISO/IEC TR 29158（AIM DPM，直接零件标记）不是 15415 的"修正版"， 是为了解决这个不成立而重新设计的。</p>
+<h3 id="一照明从一种变成四种">一、照明从一种变成四种</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>照明</th>
+<th>角度</th>
+<th>干什么用</th>
+</tr></thead><tbody>
+<tr>
+<td>定向照明</td>
+<td>30°</td>
+<td>打薄刻痕，浅凹陷的码用这个</td>
+</tr>
+<tr>
+<td>定向照明</td>
+<td>45°</td>
+<td>通用</td>
+</tr>
+<tr>
+<td>定向照明</td>
+<td>90°</td>
+<td>垂直看对比度</td>
+</tr>
+<tr>
+<td><b>半球漫射（dome）</b></td>
+<td>全向</td>
+<td>打深凹陷、反光强的曲面</td>
+</tr>
+</tbody></table></div>
+<p><b>核心逻辑：靠阴影把凹陷"打出来"。</b> 刻得浅的码，垂直打光看不见， 换个 30° 斜着打就出来了。所以标准要求试四种，看哪种能出最好的对比度。</p>
+<h3 id="二参数换名了">二、参数换名了</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>15415</th>
+<th>29158</th>
+<th>差别</th>
+</tr></thead><tbody>
+<tr>
+<td>符号反差 Symbol Contrast (SC)</td>
+<td><b>单元对比度 Cell Contrast (CC)</b></td>
+<td>测法不同，不能互相换算</td>
+</tr>
+<tr>
+<td>—</td>
+<td><b>最小反射率 Rtarget</b></td>
+<td>新增，因为金属的绝对反射率差异大</td>
+</tr>
+</tbody></table></div>
+<p><b>这是最容易写错的地方：</b> 拿 29158 的结果去套 SC 这个字段， 客户对报告时会对不上。</p>
+<h3 id="三门槛不同">三、门槛不同</h3>
+<p>CC ≥ 30% 才给 4.0 分，≤ 10% 给 0.0 分。</p>
+<h2 id="报告里必须写照明角度">报告里必须写照明角度</h2>
+<p>这一条是硬要求，也是最容易被忽略的：</p>
+<blockquote>同一个码，30° 和 dome 打光，等级能差一整个档次。</blockquote>
+<p>不写照明角度的报告，等于没写条件 —— 别人没法复现，也就没法采信。</p>
+<p>业内格式惯例是：</p>
+<pre><code>DPM2.0/08/640/30Q
+  │      │  │   └── Q = 照明（30° 定向）
+  │      │  └────── 640 = 波长 nm
+  │      └───────── 08 = 孔径（0.08 英寸 = 2mm）
+  └──────────────── DPM2.0 = DPM 口径，等级 2.0</code></pre>
+<p>看到一份 DPM 报告没有这串东西，先问条件再谈数字。</p>
+<h2 id="那自己拍的照片能不能算-dpm-等级">那自己拍的照片能不能算 DPM 等级</h2>
+<p><b>不能。</b> 原因跟 15415 那套差不多，但更严重：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>29158 要求</th>
+<th>产线相机通常的情况</th>
+</tr></thead><tbody>
+<tr>
+<td>四种照明逐一试</td>
+<td>只有一种，而且角度不可控</td>
+</tr>
+<tr>
+<td>规定波长</td>
+<td>白光</td>
+</tr>
+<tr>
+<td>规定孔径</td>
+<td>镜头光圈 ≠ 标准孔径</td>
+</tr>
+<tr>
+<td>定期校准</td>
+<td>没有</td>
+</tr>
+<tr>
+<td>记录照明角度</td>
+<td>不知道</td>
+</tr>
+</tbody></table></div>
+<p>四条全不满足。这时候算出来的数字<b>只能跟自己比</b>，不能跟标准比、 不能跟别人的设备比、更不能写进验收报告。</p>
+<p><b>同一个零件、同一台相机、同一个位置、同一个打光，今天和昨天的数可比</b> —— 这是它能做到的事，而且很够用：质量下滑能立刻看出来。</p>
+<h2 id="实际怎么落地">实际怎么落地</h2>
+<p>分两种场景，做法完全不同：</p>
+<p><b>场景一：想知道质量有没有下滑</b></p>
+<p>用固定的相机、固定的灯、固定位置，每件都算，盯趋势。 不需要任何标准 —— 你自己跟自己比，掉 15% 就报警。 这条路便宜、快、每件都能测。见 <a href="/guides/inkjet-ocv-line-speed/">产线节拍怎么算</a>。</p>
+<p><b>场景二：要出货、要给客户或海关看报告</b></p>
+<p>必须用验码器，而且必须是按 DPM 口径（29158）出报告的型号， 报告里带照明角度那串代码。 这条路的成本是几万到十几万，而且买回来要定期校准 —— 不校准的验码器，半年后出的数就不可信了，比没有更糟。</p>
+<h2 id="一个判断多数人其实需要的是场景一">一个判断：多数人其实需要的是场景一</h2>
+<p>问自己一句：<b>这个等级报告是给谁看的？</b></p>
+<ul>
+<li>给自己厂里的工艺、质量部门看 → 场景一够，别买硬件</li>
+<li>给客户、海关、药监、贸易伙伴看 → 场景二，只能验码器</li>
+</ul>
+<p>很多项目一上来就讨论"怎么把等级算准"，其实真正的问题是 "到底需不需要能对外交付的等级"。这两个问题的成本差一到两个数量级。</p>
+<h2 id="一个诚实的边界">一个诚实的边界</h2>
+<p>上面说的都是标准原文和厂商公开资料，<b>没有在带 DPM 校准的验码器上实测比对过。</b></p>
+<p>我做过的是"不套 15415、明确标注只出趋势"这个方向的工程实现， 而不是"用产线相机算出了合规 DPM 等级"。</p>
+<p>如果有人跟你说产线相机能出 DPM 等级，让他给出照明角度和校准卡编号。 给不出来的，那句话就不成立。</p>
+<p>标准的完整对照见 <a href="/docs/QUALITY-STANDARDS/">质量指标体系</a>； 四类对象各自能出到什么程度，见 <a href="/guides/inkjet-pass-fail-criteria/">喷码合格怎么判定</a>。</p>
+    <div class="related-block">
+      <div class="related-head">接着往下看</div>
+      <div class="related-grid">
+      <a class="rel-card rel-all" href="/docs/"><span class="rel-k">docs</span><span class="rel-t">全部文档（十份）</span><span class="rel-d">讲"为什么这么设计"和"哪里还不行"</span></a>
+      </div>
+    </div>
+
+    </article>
+  </main>
+</div>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span>·</span>
+      <a href="mailto:mckay@codeqc.net?subject=codeqc%20%E5%92%A8%E8%AF%A2">mckay@codeqc.net</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+<script src="/assets/site.js"></script>
+
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.side-toc a'));
+  if (!links.length) return;
+  var targets = links.map(function (a) {
+    return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function sync() {
+    ticking = false;
+    var line = 120, cur = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].getBoundingClientRect().top <= line) cur = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
+
+  // 手机上目录会占满一屏，默认收起，点标题展开
+  var side = document.querySelector('.docs-side');
+  var title = document.querySelector('.side-title');
+  if (side && title && window.matchMedia('(max-width: 900px)').matches) {
+    side.setAttribute('data-open', '0');
+    title.addEventListener('click', function () {
+      side.setAttribute('data-open', side.getAttribute('data-open') === '0' ? '1' : '0');
+    });
+  }
+})();
+</script>
+</body>
+</html>

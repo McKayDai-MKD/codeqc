@@ -22,10 +22,19 @@
 /docs/UI-DESIGN                      /docs/UI-DESIGN/                  301
 /docs/CAPABILITY-GAPS.html           /docs/CAPABILITY-GAPS/            301
 /docs/CAPABILITY-GAPS                /docs/CAPABILITY-GAPS/            301
+/guides/dpm-metal-laser-vs-iso-15415.html/guides/dpm-metal-laser-vs-iso-15415/301
+/guides/dpm-metal-laser-vs-iso-15415 /guides/dpm-metal-laser-vs-iso-15415/301
+/guides/inkjet-ocv-line-speed.html   /guides/inkjet-ocv-line-speed/    301
+/guides/inkjet-ocv-line-speed        /guides/inkjet-ocv-line-speed/    301
+/guides/inkjet-ocv-open-source-vs-commercial.html/guides/inkjet-ocv-open-source-vs-commercial/301
+/guides/inkjet-ocv-open-source-vs-commercial/guides/inkjet-ocv-open-source-vs-commercial/301
+/guides/inkjet-pass-fail-criteria.html/guides/inkjet-pass-fail-criteria/301
+/guides/inkjet-pass-fail-criteria    /guides/inkjet-pass-fail-criteria/301
 
 # ── 静态资源与文档站放行（必须排在 301 之后）──
 /assets/*      /assets/:splat      200
 /docs/*        /docs/:splat        200
+/guides/*      /guides/:splat      200
 /robots.txt    /robots.txt         200
 /sitemap.xml   /sitemap.xml        200
 

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>喷码检测指南：判定标准、DPM、节拍与选型</title>
+<meta name="description" content="一页回答一个问题：喷码怎么判不合格、金属件为什么不能套 15415、产线节拍怎么算、开源和商业方案差在哪。">
+<link rel="canonical" href="https://codeqc.net/guides/">
+<meta property="article:modified_time" content="2026-12-14">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/guides/docs.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "CollectionPage",
+   "headline": "喷码检测指南：判定标准、DPM、节拍与选型",
+   "description": "一页回答一个问题：喷码怎么判不合格、金属件为什么不能套 15415、每秒要检几件才够、开源和商业方案差在哪。",
+   "url": "https://codeqc.net/guides/",
+   "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://codeqc.net/guides/"
+   },
+   "dateModified": "2026-12-14",
+   "inLanguage": "zh-CN",
+   "author": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   },
+   "publisher": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "首页",
+     "item": "https://codeqc.net/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "指南",
+     "item": "https://codeqc.net/guides/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "喷码检测指南：判定标准、DPM、节拍与选型",
+     "item": "https://codeqc.net/guides/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">指南</span>
+    </div>
+    <nav class="nav" id="nav">
+      <a class="nav-flat" href="/docs/">文档</a>
+      <a class="nav-flat" href="/">首页</a>
+    </nav>
+    <button class="burger" id="burger" aria-label="菜单" aria-expanded="false">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 6h14M3 10h14M3 14h14"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<main class="docs-home">
+  <div class="wrap">
+    <span class="sec-kicker">Guides</span>
+    <h1 style="margin:12px 0 10px">一页回答一个问题</h1>
+    <p style="color:var(--c-dim);max-width:58ch;margin:0 0 32px">
+      文档讲"为什么这么设计"，指南讲"这活具体怎么办"。
+      每篇都给数字、给标准出处、给做不到的地方 —— 没有一句是"视情况而定"。
+    </p>
+    <div class="doc-cards">
+      <a class="doc-card" href="dpm-metal-laser-vs-iso-15415/">
+        <div class="dc-k">2026-12-14</div>
+        <div class="dc-t">金属件上的激光刻印，为什么不能套二维码那套标准</div>
+        <div class="dc-d">ISO 15415 假设黑墨印白纸，钢铝钛上的激光点刻是灰对灰，这套假设直接崩。要用 ISO/IEC TR 29158 的四种照明与 Cell Contrast，报告还必须写明照明角度。</div>
+      </a>
+      <a class="doc-card" href="inkjet-ocv-line-speed/">
+        <div class="dc-k">2026-12-14</div>
+        <div class="dc-t">喷码检测能做到多少件每分钟？拆开算</div>
+        <div class="dc-d">单帧 903ms、常驻 68 件/分，全部在无 GPU 无 AVX2 的工控机上实测。拆开每个环节算清什么节拍用得起纯 CPU，什么时候必须上 NPU。</div>
+      </a>
+      <a class="doc-card" href="inkjet-ocv-open-source-vs-commercial/">
+        <div class="dc-k">2026-12-14</div>
+        <div class="dc-t">开源喷码检测，和商业视觉软件到底差多少</div>
+        <div class="dc-d">商业软件赢在二十年攒下的工况样本，开源方案赢在零授权、可改、可当场验。八个维度逐条对比，包括开源方案明确不如人的地方。</div>
+      </a>
+      <a class="doc-card" href="inkjet-pass-fail-criteria/">
+        <div class="dc-k">2026-12-14</div>
+        <div class="dc-t">喷码到底合不合格，按什么判？</div>
+        <div class="dc-d">喷码合不合格不能靠&quot;扫得出来&quot;。四类对象四套标准，A–F 等级取最低分项，附各行业实际验收门槛表与 ISO 验证和分级的分界。</div>
+      </a>
+    </div>
+  </div>
+</main>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span>·</span>
+      <a href="mailto:mckay@codeqc.net?subject=codeqc%20%E5%92%A8%E8%AF%A2">mckay@codeqc.net</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>喷码合格怎么判定：ISO 15415/15416 等级与验收门槛</title>
+<meta name="description" content="喷码合不合格不能靠&quot;扫得出来&quot;。四类对象四套标准，A–F 等级取最低分项，附各行业实际验收门槛表与 ISO 验证和分级的分界。">
+<link rel="canonical" href="https://codeqc.net/guides/inkjet-pass-fail-criteria/">
+<meta property="article:modified_time" content="2026-12-14">
+<meta property="og:type" content="article">
+<meta property="og:title" content="喷码合格怎么判定：ISO 15415/15416 等级与验收门槛">
+<meta property="og:description" content="喷码合不合格不能靠&quot;扫得出来&quot;。四类对象四套标准，A–F 等级取最低分项，附各行业实际验收门槛表与 ISO 验证和分级的分界。">
+<meta property="og:url" content="https://codeqc.net/guides/inkjet-pass-fail-criteria/">
+<meta property="og:site_name" content="codeqc">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://codeqc.net/assets/og-cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/guides/docs.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "Article",
+   "headline": "喷码合格怎么判定：ISO 15415/15416 等级与验收门槛",
+   "description": "喷码合不合格不能靠\"扫得出来\"。四类对象四套标准，A–F 等级取最低分项，附各行业实际验收门槛表与 ISO 验证和分级的分界。",
+   "url": "https://codeqc.net/guides/inkjet-pass-fail-criteria/",
+   "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://codeqc.net/guides/inkjet-pass-fail-criteria/"
+   },
+   "dateModified": "2026-12-14",
+   "inLanguage": "zh-CN",
+   "author": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   },
+   "publisher": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "首页",
+     "item": "https://codeqc.net/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "指南",
+     "item": "https://codeqc.net/guides/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "喷码合格怎么判定：ISO 15415/15416 等级与验收门槛",
+     "item": "https://codeqc.net/guides/inkjet-pass-fail-criteria/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">指南</span>
+    </div>
+    <nav class="nav" id="nav">
+      <a class="nav-flat" href="/guides/">全部指南</a>
+      <a class="nav-flat" href="/docs/">文档</a>
+      <a class="nav-flat" href="/">首页</a>
+    </nav>
+    <button class="burger" id="burger" aria-label="菜单" aria-expanded="false">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 6h14M3 10h14M3 14h14"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<div class="docs-wrap">
+  <aside class="docs-side">
+    <div class="side-title">本页目录</div>
+    <ul class="side-toc">
+      <li><a href="#先说一句最容易踩错的" class="d2">先说一句最容易踩错的</a></li>
+      <li><a href="#喷码件分四类标准也是四套不能混" class="d2">喷码件分四类，标准也是四套，不能混</a></li>
+      <li><a href="#af-等级怎么算不是等距分档" class="d2">A–F 等级怎么算：不是等距分档</a></li>
+      <li><a href="#二维码的-7-项哪一项最常把等级拉下来" class="d2">二维码的 7 项，哪一项最常把等级拉下来</a></li>
+      <li><a href="#各行业实际要求的门槛" class="d2">各行业实际要求的门槛</a></li>
+      <li><a href="#验证verification和分级grading不是一回事" class="d2">验证（Verification）和分级（Grading）不是一回事</a></li>
+      <li><a href="#从能读到能当合规证据差什么" class="d2">从"能读"到"能当合规证据"差什么</a></li>
+      <li><a href="#内容型喷码这一块标准是弱的" class="d2">内容型喷码：这一块标准是弱的</a></li>
+      <li><a href="#落地时怎么选" class="d2">落地时怎么选</a></li>
+      <li><a href="#这份文档的边界" class="d2">这份文档的边界</a></li>
+    </ul>
+  </aside>
+
+  <main id="main">
+    <article class="docs-body">
+      <div class="docs-kicker">指南 · codeqc</div>
+      <h1>喷码到底合不合格，按什么判？</h1>
+      <p class="guide-lede">扫码枪只读不评。"能扫出来"和"合格"是两件事 —— 同一个码手机能扫、产线读码器能扫，按标准却只有 D 级，到药店的高速扫码设备上就失败。这篇把判定依据、等级算法、各行业门槛一次说清。</p>
+      <p class="guide-meta">最后更新 2026-12-14</p>
+<h2 id="先说一句最容易踩错的">先说一句最容易踩错的</h2>
+<p><b>扫码枪只读不评。</b></p>
+<p>读码器只回答"这串字符是什么"，不回答"这个码印得好不好"。 同一张标签，手机能扫、产线读码器能扫，按 ISO 标准评下来可能只有 D 级 —— 到了药店结账台那台高速扫码设备上就会失败，而且是在客户手里失败。</p>
+<p>这就是"能扫出来"和"合格"的差距。判定质量的活，必须用另一套东西。</p>
+<h2 id="喷码件分四类标准也是四套不能混">喷码件分四类，标准也是四套，不能混</h2>
+<p>这是最容易出错的地方：<b>不同类型的标记，判分依据完全不同。</b> 拿二维码的标准去判金属激光刻印，结论一定是错的。</p>
+<div class="table-wrap"><table><thead><tr>
+<th>对象</th>
+<th>依据标准</th>
+<th>国标对应</th>
+<th>能不能给 A–F</th>
+</tr></thead><tbody>
+<tr>
+<td>一维码（EAN / UPC / Code128）</td>
+<td><b>ISO/IEC 15416</b></td>
+<td>GB/T 18348</td>
+<td>能，8 项参数</td>
+</tr>
+<tr>
+<td>二维码（QR / DataMatrix）</td>
+<td><b>ISO/IEC 15415</b></td>
+<td>GB/T 23704</td>
+<td>能，7 项参数</td>
+</tr>
+<tr>
+<td>金属 / 零件上激光点刻</td>
+<td><b>ISO/IEC TR 29158</b>（AIM DPM）</td>
+<td>无独立国标</td>
+<td>要特殊照明，见专篇</td>
+</tr>
+<tr>
+<td>只有字符（日期 / 批号 / 序列号）</td>
+<td><b>ISO/IEC 30116</b>（OCR 质量测试）</td>
+<td>无强制国标</td>
+<td><b>不能</b>，行业里没有这套</td>
+</tr>
+</tbody></table></div>
+<p>最后一列是判断的关键。ISO 30116 是<b>测量</b>标准，不是<b>分级</b>标准 —— 它规定怎么测字符拟合度、背景噪声、对比度 PCS，但<b>没有 A–F 等级这套东西</b>。 任何人跟你说"你这串字符是 B 级"，追问一句"按哪条标准"，他答不上来。</p>
+<h2 id="af-等级怎么算不是等距分档">A–F 等级怎么算：不是等距分档</h2>
+<p>等级是 <code>A(4.0) / B(3.5) / C(2.5) / D(1.5) / F(0.0)</code>。</p>
+<p><b>注意 C 是 2.5 不是 2.0，D 是 1.5 不是 1.0。</b> 不是等距的。</p>
+<p>很多自研系统按 0 / 1 / 2 / 3 / 4 五等分，看着整齐， 但客户拿报告去对验收单时会发现"你说的 C 级跟我理解的 C 级不一样"，直接谈崩。 这个阈值是标准正文规定的，不能自己改。</p>
+<p><b>总等级取所有分项里的最低值</b> —— 一项塌了就整件不合格。 7 项里 6 项 4.0、1 项 1.5，总等级就是 D。这是 ISO 的聚合规则， 不是"平均一下差不多就行"。</p>
+<h2 id="二维码的-7-项哪一项最常把等级拉下来">二维码的 7 项，哪一项最常把等级拉下来</h2>
+<p>按实际踩坑频率排序，最有用的信息在这张表里：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>分项</th>
+<th>英文</th>
+<th>测什么</th>
+<th>实际影响</th>
+</tr></thead><tbody>
+<tr>
+<td><b>调制比</b></td>
+<td>Modulation (MOD)</td>
+<td>各模块反射率是否均匀</td>
+<td><b>最常见的等级杀手</b>。激光功率波动、表面纹理不匀就打低</td>
+</tr>
+<tr>
+<td>固定图形损伤</td>
+<td>Fixed Pattern Damage (FPD)</td>
+<td>L 型寻边、时钟轨是否完整</td>
+<td>纠错修不了这部分，划一道直接 NoRead</td>
+</tr>
+<tr>
+<td>符号反差</td>
+<td>Symbol Contrast (SC)</td>
+<td>亮模块与暗模块的反射率差</td>
+<td>低了分不开黑白</td>
+</tr>
+<tr>
+<td>未使用纠错</td>
+<td>Unused Error Correction (UEC)</td>
+<td>还剩多少纠错能力没用掉</td>
+<td>余量指标，说明能扛多少磨损</td>
+</tr>
+<tr>
+<td>网格不均匀性</td>
+<td>Grid Non-Uniformity (GNU)</td>
+<td>模块中心是否对齐理想网格</td>
+<td>曲面、拉伸导致</td>
+</tr>
+<tr>
+<td>轴向不均匀性</td>
+<td>Axial Non-Uniformity (ANU)</td>
+<td>模块在 X/Y 方向是否等大</td>
+<td>码印歪了</td>
+</tr>
+<tr>
+<td>静区</td>
+<td>Quiet Zone</td>
+<td>码周围空白够不够</td>
+<td>不够就读不到起止</td>
+</tr>
+</tbody></table></div>
+<p><b>如果只能盯一项，盯调制比。</b> 它下降最快的场景恰恰是最常见的场景： 激光功率随温度漂、标签表面纹理换了供应商、喷头堵了半个 —— 这些都不会让码"读不出来"，但会让等级从 B 掉到 C 甚至 D。 等它读不出来的时候，已经晚了。</p>
+<h2 id="各行业实际要求的门槛">各行业实际要求的门槛</h2>
+<p>标准只规定怎么评分，不规定"几分算过关"。<b>过关线是行业惯例和验收单定的。</b></p>
+<div class="table-wrap"><table><thead><tr>
+<th>场景</th>
+<th>通常要求</th>
+<th>依据</th>
+</tr></thead><tbody>
+<tr>
+<td>零售 / 商超 / 国内流通</td>
+<td>≥ C 级（2.5）</td>
+<td>GB/T 18348 底线</td>
+</tr>
+<tr>
+<td>药品追溯码</td>
+<td>≥ C 级（2.5）</td>
+<td>行业通行做法</td>
+</tr>
+<tr>
+<td>烟酒 / 医药 / 食品</td>
+<td>≥ B 级（3.5）</td>
+<td>更稳妥</td>
+</tr>
+<tr>
+<td>出口 / 海关 / 汽车航空关键件</td>
+<td>A 级（4.0）</td>
+<td>避免清关拒收</td>
+</tr>
+<tr>
+<td>医疗器械 UDI（DPM）</td>
+<td>≥ B</td>
+<td>按 ISO 29158 评</td>
+</tr>
+</tbody></table></div>
+<p>这张表的用法：客户说"我们要 C 级以上"，你就知道门槛是 2.5 不是 2.0； 客户说"要出口"，就知道该按 A 级准备，而不是拿 C 级交付然后被退。</p>
+<h2 id="验证verification和分级grading不是一回事">验证（Verification）和分级（Grading）不是一回事</h2>
+<p>这两个词经常被混用，但法律地位完全不同：</p>
+<div class="table-wrap"><table><thead><tr>
+<th></th>
+<th>ISO Barcode Verification</th>
+<th>Barcode Grading</th>
+</tr></thead><tbody>
+<tr>
+<td>分级算法</td>
+<td>ISO 算法</td>
+<td>同一套 ISO 算法</td>
+</tr>
+<tr>
+<td>真实校准</td>
+<td><b>必须</b>（NIST 可追溯校准卡）</td>
+<td><b>不需要</b></td>
+</tr>
+<tr>
+<td>固定照明几何</td>
+<td><b>必须</b></td>
+<td>不强制</td>
+</tr>
+<tr>
+<td>用途</td>
+<td>对外交付、法规、贸易伙伴</td>
+<td>内部质量控制、趋势监控</td>
+</tr>
+<tr>
+<td>能否当合规证据</td>
+<td><b>能</b></td>
+<td><b>不能</b></td>
+</tr>
+</tbody></table></div>
+<p>欧姆龙的技术说明里有一句原话： 「If the application is for internal quality control purposes, Barcode Grading should suffice.」</p>
+<p><b>但要注意：<code>Grading</code> 这个词在 ISO 标准里没有正式定义。</b> 它是康耐视、欧姆龙这些厂商为了区分"要不要校准"而造的口径。 所以对外不能写"符合 ISO Grading 标准"——那句话不存在。</p>
+<p>能说的准确版本是这样一句，每段都有出处：</p>
+<blockquote>我们按 ISO 15415 / 15416 的分级算法算内部分级， 但<b>不做 ISO 验证</b>——ISO 验证要求用经 ISO/IEC 15426 认证的验证器。 要合规报告得用验码器。</blockquote>
+<h2 id="从能读到能当合规证据差什么">从"能读"到"能当合规证据"差什么</h2>
+<p>差的不是算法，是<b>光学条件和校准</b>。逐项列出来，就知道为什么验码器要几万到十几万：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>门槛</th>
+<th>为什么必须</th>
+</tr></thead><tbody>
+<tr>
+<td>NIST 可追溯灰阶校准卡</td>
+<td>约 2 年有效期，过期要复校。没有它，数字不能跟标准比</td>
+</tr>
+<tr>
+<td>固定照明几何（D65 / 四向 45°）</td>
+<td>产线灯方向不可控，同一个码换个打光能差一整个等级</td>
+</tr>
+<tr>
+<td>指定波长（660nm 红光 / 890nm 红外）</td>
+<td>白光下算出来的对比度不能套进标准公式</td>
+</tr>
+<tr>
+<td>标准孔径（0.125 / 0.25mm 合成孔径）</td>
+<td>镜头光圈 ≠ 标准孔径，两者不可换算</td>
+</tr>
+<tr>
+<td>≥5 像素/模块（二维码）、≥10 像素/笔画（字符）</td>
+<td>分辨率不够，任何等级都无效</td>
+</tr>
+<tr>
+<td>重复性 ≤ ±5%</td>
+<td>同一件测两次差 10% 的仪器，出的等级没有意义</td>
+</tr>
+</tbody></table></div>
+<p><b>"校准"这一条是死线。</b> 等级的可信度建立在"这台仪器刚刚用标准板校验过"之上。 没校准的相机拍的数，跟另一台没校准的相机拍的数不可比 —— 更没法跟标准比。</p>
+<h2 id="内容型喷码这一块标准是弱的">内容型喷码：这一块标准是弱的</h2>
+<p>喷码序列号、日期、批号这类<b>没有条码只有字符</b>的标记，全球没有统一强制标准。 业内的做法是三条路：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>路径</th>
+<th>依据</th>
+<th>现状</th>
+</tr></thead><tbody>
+<tr>
+<td>OCR 质量测试</td>
+<td><b>ISO/IEC 30116:2016</b></td>
+<td>为 OCR-B 字符设计，可借三维度：字符拟合度 / 背景噪声 / 对比度 PCS</td>
+</tr>
+<tr>
+<td>借条码的 DPM 口径</td>
+<td>ISO/IEC TR 29158 的 Cell Contrast 思路</td>
+<td>激光刻印字符常这么借</td>
+</tr>
+<tr>
+<td>客户自定验收单</td>
+<td>各厂 QMS（ISO 9001 体系下）</td>
+<td><b>最常见</b>，也最该服务</td>
+</tr>
+</tbody></table></div>
+<p>老实说：<b>这一块标准是弱的。</b> 所以正确的做法不是"发明一个标准"， 而是<b>"把客户自己那套验收单，变成可以每件都算的数"</b>。</p>
+<p>ISO 30116 的三个维度可以直接用：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>分项</th>
+<th>推荐</th>
+<th>需关注</th>
+<th>不推荐</th>
+</tr></thead><tbody>
+<tr>
+<td>字符拟合度 Character Inside Fit</td>
+<td>≤10%</td>
+<td>10–20%</td>
+<td>&gt;20%</td>
+</tr>
+<tr>
+<td>背景噪声 Background Noise</td>
+<td>≤15%</td>
+<td>15–25%</td>
+<td>&gt;25%</td>
+</tr>
+<tr>
+<td>对比度 PCS</td>
+<td><b>≥0.6</b></td>
+<td>0.5–0.6</td>
+<td>&lt;0.5</td>
+</tr>
+</tbody></table></div>
+<p>测量条件也是标准强制的：890/940nm LED、45° 环形入射、 有效分辨率 ≥10 像素/笔画宽度、0.2mm 合成孔径。条件不满足，数就不可比。</p>
+<h2 id="落地时怎么选">落地时怎么选</h2>
+<pre><code>有二维码        → ISO 15415 / GB/T 23704，默认门槛 C 级（2.5）
+有激光刻印码    → ISO/IEC TR 29158（DPM），不要用 15415
+只有字符        → 借 ISO 30116 的 PCS，其余用工程指标，明确标注"非标准等级"</code></pre>
+<p>三条里的第二条单独值得展开 —— 金属件用错标准是业内最常见的错， 错误方式很隐蔽：数字都算出来了，看着很正常，但整个算法假设不成立。见 <a href="/guides/dpm-metal-laser-vs-iso-15415/">DPM 为什么不能套 15415</a>。</p>
+<h2 id="这份文档的边界">这份文档的边界</h2>
+<p>上面每条都能追溯到标准正文或厂商手册，正文里标了出处。 <b>但有一个必须说清的局限：</b> 这套判定逻辑来自标准原文与公开技术资料， 不是在一台经 ISO/IEC 15426 认证的验码器上实测比对过的。</p>
+<p>要真正当合规证据用，还是得走验码器那条路。见 <a href="/docs/VERIFIER-INTEGRATION/">验码器要不要买</a>。</p>
+    <div class="related-block">
+      <div class="related-head">接着往下看</div>
+      <div class="related-grid">
+      <a class="rel-card" href="/guides/dpm-metal-laser-vs-iso-15415/"><span class="rel-k">dpm-metal-laser-vs-iso-15415</span><span class="rel-t">金属件上的激光刻印，为什么不能套二维码那套标准</span></a>
+      <a class="rel-card" href="/guides/inkjet-ocv-line-speed/"><span class="rel-k">inkjet-ocv-line-speed</span><span class="rel-t">喷码检测能做到多少件每分钟？拆开算</span></a>
+      <a class="rel-card" href="/guides/inkjet-ocv-open-source-vs-commercial/"><span class="rel-k">inkjet-ocv-open-source-vs-commercial</span><span class="rel-t">开源喷码检测，和商业视觉软件到底差多少</span></a>
+      <a class="rel-card rel-all" href="/docs/"><span class="rel-k">docs</span><span class="rel-t">全部文档（十份）</span><span class="rel-d">讲"为什么这么设计"和"哪里还不行"</span></a>
+      </div>
+    </div>
+
+    </article>
+  </main>
+</div>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span>·</span>
+      <a href="mailto:mckay@codeqc.net?subject=codeqc%20%E5%92%A8%E8%AF%A2">mckay@codeqc.net</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+<script src="/assets/site.js"></script>
+
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.side-toc a'));
+  if (!links.length) return;
+  var targets = links.map(function (a) {
+    return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function sync() {
+    ticking = false;
+    var line = 120, cur = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].getBoundingClientRect().top <= line) cur = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
+
+  // 手机上目录会占满一屏，默认收起，点标题展开
+  var side = document.querySelector('.docs-side');
+  var title = document.querySelector('.side-title');
+  if (side && title && window.matchMedia('(max-width: 900px)').matches) {
+    side.setAttribute('data-open', '0');
+    title.addEventListener('click', function () {
+      side.setAttribute('data-open', side.getAttribute('data-open') === '0' ? '1' : '0');
+    });
+  }
+})();
+</script>
+</body>
+</html>

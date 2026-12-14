@@ -29,6 +29,7 @@
 
 from __future__ import annotations
 
+import datetime
 import html
 import re
 import shutil
@@ -37,22 +38,74 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
 OUT = ROOT / "site" / "docs"
+GUIDES = ROOT / "content" / "guides"   # 面向搜索的长文（落地页）
+OUT_GUIDES = ROOT / "site" / "guides"
 
 # 文档清单：文件名 → (标题, 一句话说明)
+#
+# ★ 2026-12-14 改：标题从「内部文档名」改成「用户会搜的问法」。
+#   起因：GSC 90 天只有 11 次曝光、0 点击，真正被搜到的词是
+#   `avx2`、`standard quality` 这类噪声词，一个业务词都没有。
+#   内容本身是厚的（每页 1–2 万字），问题是标题/breadcrumb 写成
+#   「质量与标准 · codeqc 文档」—— 没人会拿这个去搜。
+#   规则：标题 ≤30 字，前半句必须是用户的问法，品牌后缀去掉
+#   （site name 由结构化数据承担，title 里重复等于浪费曝光位）。
 PAGES = [
-    ("DIFFICULTIES.md", "四个难点", "真正卡住人的是什么，按难度排，逐个解决"),
-    ("ARCHITECTURE.md", "架构", "三层结构、四接口、为什么这么分"),
-    ("QUALITY-STANDARDS.md", "质量与标准", "我们的指标对到哪个标准，能声称到什么程度"),
-    ("VERIFIER-INTEGRATION.md", "验码器对接", "等级归谁出、要不要买硬件、三条路径"),
-    ("CALIBRATION-MAINTENANCE.md", "校准与维护", "要不要校准、多久维护一次、业界怎么做"),
-    ("ALERTING.md", "上报与告警", "采集、趋势、告警三层怎么分，五条硬规则"),
-    ("DOWNSTREAM.md", "结果往哪去", "PLC/MES/追溯平台，谁接收、我们支持到哪"),
-    ("PORTING.md", "板型移植", "换一块板子要改什么，六个障碍按难度排"),
-    ("UI-DESIGN.md", "界面设计", "三类使用者、防错设计、为什么只有三个按钮"),
-    ("CAPABILITY-GAPS.md", "能力缺口", "**做不到什么**，以及为什么还没做"),
+    ("DIFFICULTIES.md",
+     "喷码检测为什么难落地：四个真实难点",
+     "稳定性、不合格判定、打光成像、AI 认字，按难度排序，逐项写清当前状态和卡在哪。"),
+    ("ARCHITECTURE.md",
+     "喷码检测系统的架构怎么分层：七层与四个接口",
+     "配置、编排、能力、推理、平台、表现、守护七层怎么分，换一块板子为什么只改一层。"),
+    ("QUALITY-STANDARDS.md",
+     "喷码不合格怎么判定：ISO 15415 / 29158 等级对照",
+     "二维码、一维码、金属激光刻印、纯字符各按哪条标准判，A–F 等级怎么算，什么能声称什么不能。"),
+    ("VERIFIER-INTEGRATION.md",
+     "验码器要不要买：三条路径与合规等级归谁出",
+     "ISO 验证为什么必须要验码器、几万到十几万差在哪、纯软件对账能做到什么程度。"),
+    ("CALIBRATION-MAINTENANCE.md",
+     "喷码检测设备要校准吗：漂移与维护周期",
+     "不标定为什么不等于不用管，光源老化会让阈值失效，多久查一次、查什么。"),
+    ("ALERTING.md",
+     "喷码质量怎么监控上报：采集、趋势、告警三层",
+     "三层各自负责什么，五条硬规则怎么定，为什么告警不能只看单件。"),
+    ("DOWNSTREAM.md",
+     "检测结果怎么给 PLC 和 MES：接口与边界",
+     "Modbus、TCP、文件三种出信号方式，MES 与追溯平台谁接收，我们支持到哪一步。"),
+    ("PORTING.md",
+     "喷码检测怎么换硬件跑：六大移植障碍",
+     "RK3588、Jetson、树莓派各卡在哪，四个接口要填什么，障碍按难度排。"),
+    ("UI-DESIGN.md",
+     "产线检测软件界面该怎么设计：三个按钮的理由",
+     "操作工、工程师、老板三类人各自的界面，防错设计怎么做，为什么按钮要少。"),
+    ("CAPABILITY-GAPS.md",
+     "这套喷码检测系统做不到什么：能力缺口清单",
+     "模糊判定、GigE 相机、配方热切换、真机长跑，逐条列出没做的和为什么没做。"),
 ]
 
 ORDER = {name: i for i, (name, _, _) in enumerate(PAGES)}
+
+
+# ── 时间信号（2026-12-14 新增）─────────────────────────
+# ★ 为什么必须要：查线上 sitemap 时发现 12 个 URL **一条 lastmod 都没有**，
+#   页面里也没有 article:modified_time。Google 判断「这页值不值得抓、
+#   要不要重算」主要靠这两个信号，等于告诉它"这站永远不变"。
+#   龟员外踩过同一个坑（改完内容、部署、purge 全绿，搜索引擎完全看不出变了）。
+#
+# ★ 日期只能有一个来源：源 md 文件的 mtime。
+#   在 sitemap 的 <lastmod> 里另配一个日期、页面 meta 又写第三个，
+#   就等于三处不一致 —— GSC 会挑最保守的那个，改内容等于白改。
+def src_date(path: Path) -> str:
+    """源文件最后修改日期 → YYYY-MM-DD。取 UTC，避免时区导致日期跳一天。"""
+    ts = path.stat().st_mtime
+    return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime("%Y-%m-%d")
+
+
+def newest(*paths: Path) -> str:
+    """一组文件里最新的那个日期。"""
+    got = [src_date(p) for p in paths if p.exists()]
+    return max(got) if got else datetime.datetime.now(
+        datetime.timezone.utc).strftime("%Y-%m-%d")
 
 # ── 相关文档（正文内链）──────────────────────────────
 # 为什么必须手工配：文档页原来只有侧栏目录（在 <aside> 里，不算正文内容），
@@ -78,6 +131,115 @@ RELATED["CALIBRATION-MAINTENANCE.md"] = [
     "ALERTING.md", "QUALITY-STANDARDS.md", "DOWNSTREAM.md"]
 
 META = {name: (title, desc) for name, title, desc in PAGES}
+
+# ── 锚点表（2026-12-14 新增）──────────────────────────
+# 首页各板块的真实 id。`/#quality` 这类锚点原来只是"点了滚过去"，
+# 对搜索引擎没有语义 —— 换成 /guides/<slug>/ 的落地页之后，
+# 锚点才第一次有了页面可指。
+HOME_ANCHORS = {"skill": "quality"}
+
+
+def _first_anchor(md_text: str) -> str:
+    """从源 md 里取第一个二级标题当锚点，给老链接兜底。"""
+    for ln in md_text.split("\n"):
+        m = re.match(r"^##\s+(.*)$", ln)
+        if m:
+            return slug(m.group(1))
+    return ""
+
+
+# ── 落地页 front matter ────────────────────────────────
+# 不用 YAML 库（这个脚本的承诺就是零依赖），格式故意做得极简：
+#
+#   ---
+#   slug: inkjet-pass-fail-criteria
+#   title: 页面标题（就是 <title>，≤30 字）
+#   desc: meta description（≤80 字）
+#   h1: 正文大标题（可以比 title 长、更口语）
+#   lede: 首段导语，支持行内语法
+#   related: slug-a, slug-b
+#   ---
+#
+# 正文从 `---` 之后开始。只支持单行 k:v，多行值不支持 —— 够用就行。
+def read_front(path: Path) -> dict:
+    text = path.read_text(encoding="utf-8")
+    meta: dict[str, str] = {}
+    if not text.startswith("---"):
+        return meta
+    end = text.find("\n---", 3)
+    if end < 0:
+        return meta
+    for ln in text[3:end].split("\n"):
+        if ":" in ln:
+            k, v = ln.split(":", 1)
+            meta[k.strip()] = v.strip()
+    if meta.get("related"):
+        meta["related"] = [s.strip() for s in meta["related"].split(",") if s.strip()]
+    return meta
+
+
+def read_body(path: Path) -> str:
+    text = path.read_text(encoding="utf-8")
+    if not text.startswith("---"):
+        return text
+    end = text.find("\n---", 3)
+    if end < 0:
+        return text
+    return text[end + 4:].lstrip("\n")
+
+
+def home_modified() -> str:
+    """首页没有源 md，用它的直接产物 + 站点样式里最新的那个当日期。
+
+    取的是「影响首页内容的文件」而不是构建时间 —— 构建跑一百次，
+    日期不该变，否则 lastmod 就变成了"每次部署都在更新"，
+    Google 会认定这个信号不可信并直接忽略。
+    """
+    cands = [ROOT / "site" / "index.html", ROOT / "site" / "assets" / "site.css"]
+    return newest(*cands)
+
+
+def article_ld(kind: str, title: str, desc: str, url: str,
+               modified: str, crumb: tuple[str, str], site_name: str = "codeqc") -> str:
+    """Article / TechArticle + BreadcrumbList 结构化数据（2026-12-14 新增）。
+
+    ★ 为什么面包屑要手写而不是靠主题模板：这个站是零依赖纯手写 HTML，
+      没有框架帮忙注入。而面包屑是 Google 判断「文档站有没有层级」最便宜的信号 ——
+      10 个页面的站不加层级，就只是个 10 个孤岛。
+    """
+    import json as _json
+    data = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": kind,
+                "headline": title,
+                "description": desc,
+                "url": url,
+                "mainEntityOfPage": {"@type": "WebPage", "@id": url},
+                "dateModified": modified,
+                "inLanguage": "zh-CN",
+                "author": {"@type": "Organization", "name": "MKD Studio",
+                           "url": "https://codeqc.net/"},
+                "publisher": {"@type": "Organization", "name": "MKD Studio",
+                              "url": "https://codeqc.net/"},
+            },
+            {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": "首页",
+                     "item": "https://codeqc.net/"},
+                    {"@type": "ListItem", "position": 2, "name": crumb[0],
+                     "item": "https://codeqc.net" + crumb[1]},
+                    {"@type": "ListItem", "position": 3, "name": title,
+                     "item": url},
+                ],
+            },
+        ],
+    }
+    return ('<script type="application/ld+json">\n'
+            + _json.dumps(data, ensure_ascii=False, indent=1)
+            + '\n</script>')
 
 
 def related_html(cur: str) -> str:
@@ -331,12 +493,21 @@ TPL = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{title} · codeqc 文档</title>
+<title>{title}</title>
 <meta name="description" content="{desc}">
 <link rel="canonical" href="https://codeqc.net/docs/{slug}/">
-<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
-<link rel="stylesheet" href="../assets/site.css">
-<link rel="stylesheet" href="docs.css">
+<meta property="article:modified_time" content="{modified}">
+<meta property="og:type" content="article">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{desc}">
+<meta property="og:url" content="https://codeqc.net/docs/{slug}/">
+<meta property="og:site_name" content="codeqc">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/docs/docs.css">
+{ldjson}
 </head>
 <body>
 
@@ -430,8 +601,7 @@ TOC_SCRIPT = """
 """
 
 
-DOCS_CSS = """/* 文档站样式：在官网视觉系统上做减法，正文优先 */
-.docs-wrap {
+DOCS_CSS = """/* 文档站样式：在官网视觉系统上做减法，正文优先 */.docs-wrap {
   max-width: 1180px; margin: 0 auto; padding: 32px var(--gap) 64px;
   display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 40px;
   position: relative; z-index: 1;
@@ -461,7 +631,11 @@ DOCS_CSS = """/* 文档站样式：在官网视觉系统上做减法，正文优
   font-family: var(--mono); font-size: 11px; color: var(--c-signal);
   letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px;
 }
-.docs-body { min-width: 0; max-width: 76ch; }
+/* ★ 2026-12-14 修：max-width:76ch 在手机上会把正文撑到 ~540px，
+   而 grid 的 minmax(0,1fr) 只给了 359px —— 76ch 以本体字号算，
+   于是内容溢出到屏幕外（body.scrollWidth 616 > 视口 375）。
+   加 width:100% 让它在窄屏收缩，76ch 只在宽屏起作用。 */
+.docs-body { min-width: 0; width: 100%; max-width: 76ch; }
 .docs-body h1 {
   font-size: clamp(24px, 3.2vw, 34px); margin: 0 0 22px;
   letter-spacing: -.02em; line-height: 1.25;
@@ -477,8 +651,13 @@ DOCS_CSS = """/* 文档站样式：在官网视觉系统上做减法，正文优
 .docs-body ul, .docs-body ol { margin: 12px 0; padding-left: 22px; color: var(--c-dim); }
 .docs-body li { margin: 6px 0; line-height: 1.75; }
 .docs-body code {
+  /* ★ 2026-12-14：长串（命令、路径、DPM 报告代码）默认不换行，
+     在手机上会把整个正文撑出屏幕 —— 实测一个 CODE 元素宽 576px，
+     视口只有 375px。允许任意位置断行，代价是长命令折成两行，
+     比内容跑到屏幕外看不到要好得多。 */
   font-size: 12.5px; background: var(--c-panel2); border: 1px solid var(--c-line);
   border-radius: 3px; padding: 1px 5px; color: var(--c-signal);
+  overflow-wrap: anywhere; word-break: break-word;
 }
 .docs-body pre {
   margin: 16px 0; padding: 14px 16px; overflow-x: auto;
@@ -493,7 +672,7 @@ DOCS_CSS = """/* 文档站样式：在官网视觉系统上做减法，正文优
 }
 .docs-body blockquote p { margin: 0; }
 .docs-body hr { margin: 32px 0; border: none; border-top: 1px solid var(--c-line); }
-.docs-body .table-wrap { overflow-x: auto; margin: 16px 0; border: 1px solid var(--c-line); border-radius: 5px; }
+.docs-body .table-wrap { overflow-x: auto; margin: 16px 0; border: 1px solid var(--c-line); border-radius: 5px; max-width: 100%; }
 .docs-body table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 460px; }
 .docs-body th {
   text-align: left; padding: 9px 12px; background: var(--c-panel2);
@@ -505,7 +684,11 @@ DOCS_CSS = """/* 文档站样式：在官网视觉系统上做减法，正文优
 .docs-body a { color: var(--c-info); }
 
 @media (max-width: 900px) {
-  .docs-wrap { grid-template-columns: 1fr; gap: 18px; }
+  /* ★ 2026-12-14：手机上 grid 变单列后，还要保证 grid item 不会
+     被内容撑宽。minmax(0,1fr) 只约束列，item 自己的 min-width 仍可能
+     是 auto —— 显式写 0 才彻底断掉这条撑宽链。 */
+  .docs-wrap { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .docs-wrap > * { min-width: 0; }
   .docs-side { position: static; }
 
   /* ★ 手机上目录会占满一屏，正文被挤到看不见的地方。
@@ -534,13 +717,177 @@ DOCS_CSS = """/* 文档站样式：在官网视觉系统上做减法，正文优
 """
 
 
+# ── 落地页模板（2026-12-14 新增）────────────────────────
+# 刻意跟文档页长得不一样：文档页是「手册」，落地页是「一篇文章」。
+# 差别在于顶部有一个 h1 + 导语（文档页的 h1 来自正文第一行，
+# 落地页的 h1 来自 front matter 的 h1 字段，更像"标题党但不失真"）。
+GUIDE_TPL = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<meta name="description" content="{desc}">
+<link rel="canonical" href="https://codeqc.net/guides/{slug}/">
+<meta property="article:modified_time" content="{modified}">
+<meta property="og:type" content="article">
+<meta property="og:title" content="{title}">
+<meta property="og:description" content="{desc}">
+<meta property="og:url" content="https://codeqc.net/guides/{slug}/">
+<meta property="og:site_name" content="codeqc">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://codeqc.net/assets/og-cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/guides/docs.css">
+{ldjson}
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">指南</span>
+    </div>
+    <nav class="nav" id="nav">
+      <a class="nav-flat" href="/guides/">全部指南</a>
+      <a class="nav-flat" href="/docs/">文档</a>
+      <a class="nav-flat" href="/">首页</a>
+    </nav>
+    <button class="burger" id="burger" aria-label="菜单" aria-expanded="false">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 6h14M3 10h14M3 14h14"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<div class="docs-wrap">
+  <aside class="docs-side">
+    <div class="side-title">本页目录</div>
+    <ul class="side-toc">
+{toc}
+    </ul>
+  </aside>
+
+  <main id="main">
+    <article class="docs-body">
+      <div class="docs-kicker">指南 · codeqc</div>
+      <h1>{h1}</h1>
+      <p class="guide-lede">{lede}</p>
+      <p class="guide-meta">最后更新 {modified}</p>
+{body}
+    </article>
+  </main>
+</div>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span>·</span>
+      <a href="mailto:mckay@codeqc.net?subject=codeqc%20%E5%92%A8%E8%AF%A2">mckay@codeqc.net</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
+"""
+
+GUIDE_INDEX_TPL = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>喷码检测指南：判定标准、DPM、节拍与选型</title>
+<meta name="description" content="一页回答一个问题：喷码怎么判不合格、金属件为什么不能套 15415、产线节拍怎么算、开源和商业方案差在哪。">
+<link rel="canonical" href="https://codeqc.net/guides/">
+<meta property="article:modified_time" content="{modified}">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/guides/docs.css">
+{ldjson}
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">指南</span>
+    </div>
+    <nav class="nav" id="nav">
+      <a class="nav-flat" href="/docs/">文档</a>
+      <a class="nav-flat" href="/">首页</a>
+    </nav>
+    <button class="burger" id="burger" aria-label="菜单" aria-expanded="false">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 6h14M3 10h14M3 14h14"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<main class="docs-home">
+  <div class="wrap">
+    <span class="sec-kicker">Guides</span>
+    <h1 style="margin:12px 0 10px">一页回答一个问题</h1>
+    <p style="color:var(--c-dim);max-width:58ch;margin:0 0 32px">
+      文档讲"为什么这么设计"，指南讲"这活具体怎么办"。
+      每篇都给数字、给标准出处、给做不到的地方 —— 没有一句是"视情况而定"。
+    </p>
+    <div class="doc-cards">
+{cards}    </div>
+  </div>
+</main>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span>·</span>
+      <a href="mailto:mckay@codeqc.net?subject=codeqc%20%E5%92%A8%E8%AF%A2">mckay@codeqc.net</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
+"""
+
+# 落地页独有的两条样式，追加进 docs.css（一起复制到 /guides/）
+GUIDE_CSS = """
+/* 落地页专属 */
+.guide-lede {
+  font-size: 16.5px; line-height: 1.85; color: var(--c-text);
+  margin: 0 0 10px; padding-left: 14px;
+  border-left: 2px solid var(--c-signal);
+}
+.guide-meta {
+  font-family: var(--mono); font-size: 11.5px; color: var(--c-faint);
+  margin: 0 0 28px;
+}
+"""
+
+
 def main() -> int:
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
 
     # 文档站自己的样式
-    (OUT / "docs.css").write_text(DOCS_CSS, encoding="utf-8")
+    (OUT / "docs.css").write_text(DOCS_CSS + GUIDE_CSS, encoding="utf-8")
 
     # 全部页面的导航（每页都带，方便横向跳）
     def nav_html(cur: str) -> str:
@@ -595,6 +942,7 @@ def main() -> int:
             '\n        </div>\n      </div>')
 
         return (docs_grp + "\n"
+                '      <a class="nav-flat" href="/guides/">指南</a>\n'
                 '      <a class="nav-flat" href="/">首页</a>\n'
                 + site_grp)
 
@@ -606,6 +954,8 @@ def main() -> int:
             continue
         md = src.read_text(encoding="utf-8")
         body, toc = convert(md)
+        modified = src_date(src)
+        slug_name = name.replace(".md", "")
 
         # 侧栏目录：一级标题本身就是页面标题，跳过
         toc_items = []
@@ -614,23 +964,32 @@ def main() -> int:
                 continue
             toc_items.append(f'<li><a href="#{sid}" class="d{lvl}">{inline(text)}</a></li>')
 
+        # 面包屑 + Article 结构化数据（2026-12-14 新增）
+        # 为什么加：只有 Organization + SoftwareApplication 的站，
+        # Google 很难判断「这是一个有层级的文档站」，面包屑是最便宜的层级信号。
+        ld = article_ld(kind="TechArticle", title=title, desc=desc,
+                        url=f"https://codeqc.net/docs/{slug_name}/",
+                        modified=modified, crumb=("文档", "/docs/"))
+
         # 顺序很重要：先 format 再注入 script。
         # 反过来的话 TOC_SCRIPT 里的 { } 会被 format 当成占位符，
         # 报 "expected ':' after conversion specifier"。
         page = TPL.format(
-            title=title,
+            title=html.escape(title),
             desc=html.escape(desc),
+            modified=modified,
+            ldjson=ld,
             nav=nav_html(name),
             toc="\n".join("      " + x for x in toc_items) or '<li><span class="muted">（无小节）</span></li>',
             kicker=f"docs / {name}",
-            slug=name.replace(".md", ""),
+            slug=slug_name,
             # 正文末尾追加「相关文档」——正文内链，同时给读者真实的下一步
             body=body + related_html(name),
         ).replace("</body>",
                   # ★ 文档页也要加载 site.js（2026-12-09 加）：
                   #   导航改成分组下拉后，开关逻辑在 site.js 里。
                   #   不加载的话文档页的下拉点不开，看着像坏的。
-                  '<script src="../assets/site.js"></script>\n'
+                  '<script src="/assets/site.js"></script>\n'
                   + TOC_SCRIPT + "</body>")
         # ★ 同时产出两种路径：
         #   X.html          → 本地双击、任意静态托管都能直接打开
@@ -638,7 +997,6 @@ def main() -> int:
         #
         # 只写无扩展名会让本地预览 404（python -m http.server 不做重写），
         # 只写 .html 会让链接多一跳 308。两种都铺，谁都不用猜。
-        slug_name = name.replace(".md", "")
         out = OUT / f"{slug_name}.html"
         out.write_text(page, encoding="utf-8")
         sub = OUT / slug_name
@@ -659,6 +1017,8 @@ def main() -> int:
             f'      </a>'
         )
 
+    docs_index_modified = newest(*[DOCS / n for n, _t, _d in PAGES])
+
     index_html = f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -667,9 +1027,16 @@ def main() -> int:
 <title>文档 · codeqc</title>
 <meta name="description" content="codeqc 文档：架构、质量与标准、验码器对接、校准维护、告警、结果去向、移植、界面设计、能力缺口">
 <link rel="canonical" href="https://codeqc.net/docs/">
-<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
-<link rel="stylesheet" href="../assets/site.css">
-<link rel="stylesheet" href="docs.css">
+<meta property="article:modified_time" content="{docs_index_modified}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="codeqc 文档：架构、标准、对接、移植、能力缺口">
+<meta property="og:description" content="十份文档说清这套喷码检测系统为什么这么设计，以及哪里还不行。">
+<meta property="og:url" content="https://codeqc.net/docs/">
+<meta property="og:site_name" content="codeqc">
+<meta property="og:locale" content="zh_CN">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/docs/docs.css">
 </head>
 <body>
 
@@ -722,7 +1089,8 @@ def main() -> int:
 </html>
 """
     (OUT / "index.html").write_text(
-        index_html.replace("</body>", TOC_SCRIPT + "</body>"), encoding="utf-8")
+        index_html.replace("{docs_index_modified}", docs_index_modified)
+                  .replace("</body>", TOC_SCRIPT + "</body>"), encoding="utf-8")
 
     # 文档首页的卡片样式，追加到 docs.css
     with open(OUT / "docs.css", "a", encoding="utf-8") as f:
@@ -741,11 +1109,115 @@ def main() -> int:
 @media (max-width: 700px) { .doc-cards { grid-template-columns: 1fr; } }
 """)
 
+    # ── 落地页（content/guides/*.md）────────────────────
+    # ★ 2026-12-14 新增。为什么要有这一层：
+    #   文档页是「内部工程文档直译」——标题是"质量与标准""架构"，
+    #   内容是给要改代码的人看的。GSC 90 天 11 次曝光、0 点击，
+    #   真正被搜到的词是 avx2 / standard quality 这类噪声词。
+    #   落地页不一样：一页回答一个具体问题，标题就是用户的问法，
+    #   内容从文档里抽、重组，带场景、带数字、带"做不到什么"。
+    #   两者不重复：文档页讲"为什么这么设计"，落地页讲"你这事怎么办"。
+    guides_built = []
+    if GUIDES.exists():
+        OUT_GUIDES.mkdir(parents=True, exist_ok=True)
+        gmeta_all = {}
+        for gpath in sorted(GUIDES.glob("*.md")):
+            gmeta = read_front(gpath)
+            gmeta_all[gmeta.get("slug", "")] = gmeta
+            if not gmeta.get("slug"):
+                print(f"  ⚠ {gpath.name} 缺 slug，跳过")
+                continue
+            gslug = gmeta["slug"]
+            gbody, gtoc = convert(read_body(gpath))
+
+            gtoc_items = []
+            for lvl, text, sid in gtoc:
+                if lvl == 1:
+                    continue
+                gtoc_items.append(f'<li><a href="#{sid}" class="d{lvl}">{inline(text)}</a></li>')
+
+            gmodified = src_date(gpath)
+            gurl = f"https://codeqc.net/guides/{gslug}/"
+            gld = article_ld(kind="Article",
+                             title=gmeta.get("title", ""),
+                             desc=gmeta.get("desc", ""),
+                             url=gurl, modified=gmodified,
+                             crumb=("指南", "/guides/"))
+
+            # 落地页底部：读完这篇下一步最可能看什么。正文内链。
+            sibs = [(s, gmeta_all.get(s, {}).get("h1")
+                     or gmeta_all.get(s, {}).get("title", s))
+                    for s in gmeta.get("related", []) if s in gmeta_all]
+            if not sibs:
+                sibs = [(s, m.get("h1") or m.get("title", s))
+                        for s, m in gmeta_all.items() if s and s != gslug][:3]
+            back = (
+                '\n    <div class="related-block">\n'
+                '      <div class="related-head">接着往下看</div>\n'
+                '      <div class="related-grid">\n'
+                + "".join(
+                    f'      <a class="rel-card" href="/guides/{s}/">'
+                    f'<span class="rel-k">{s}</span>'
+                    f'<span class="rel-t">{html.escape(t)}</span></a>\n'
+                    for s, t in sibs)
+                + '      <a class="rel-card rel-all" href="/docs/">'
+                  '<span class="rel-k">docs</span>'
+                  '<span class="rel-t">全部文档（十份）</span>'
+                  '<span class="rel-d">讲"为什么这么设计"和"哪里还不行"</span></a>\n'
+                '      </div>\n    </div>\n')
+
+            gpage = GUIDE_TPL.format(
+                title=html.escape(gmeta.get("title", "")),
+                desc=html.escape(gmeta.get("desc", "")),
+                modified=gmodified,
+                ldjson=gld,
+                h1=html.escape(gmeta.get("h1", gmeta.get("title", ""))),
+                lede=inline(gmeta.get("lede", "")),
+                toc="\n".join("      " + x for x in gtoc_items)
+                    or '<li><span class="muted">（无小节）</span></li>',
+                body=gbody + back,
+                slug=gslug,
+            ).replace("</body>",
+                      '<script src="/assets/site.js"></script>\n' + TOC_SCRIPT + "</body>")
+            gsub = OUT_GUIDES / gslug
+            gsub.mkdir(exist_ok=True)
+            (gsub / "index.html").write_text(gpage, encoding="utf-8")
+            (OUT_GUIDES / f"{gslug}.html").write_text(gpage, encoding="utf-8")
+            guides_built.append((gslug, len(gpage), gmodified, gmeta))
+
+        if guides_built:
+            gcards = "".join(
+                f'      <a class="doc-card" href="{gslug}/">\n'
+                f'        <div class="dc-k">{gmod}</div>\n'
+                f'        <div class="dc-t">{html.escape(m.get("h1") or m.get("title", gslug))}</div>\n'
+                f'        <div class="dc-d">{html.escape(m.get("desc", ""))}</div>\n'
+                f'      </a>\n'
+                for gslug, _sz, gmod, m in guides_built)
+            gidx_mod = max(m for _s, _z, m, _m in guides_built)
+            gidx = GUIDE_INDEX_TPL.format(
+                ldjson=article_ld(
+                    kind="CollectionPage",
+                    title="喷码检测指南：判定标准、DPM、节拍与选型",
+                    desc="一页回答一个问题：喷码怎么判不合格、金属件为什么不能套 15415、"
+                         "每秒要检几件才够、开源和商业方案差在哪。",
+                    url="https://codeqc.net/guides/", modified=gidx_mod,
+                    crumb=("指南", "/guides/")),
+                modified=gidx_mod,
+                cards=gcards)
+            idx_out = OUT_GUIDES / "index.html"
+            idx_out.write_text(gidx, encoding="utf-8")
+            # 样式复用文档站的，避免再养一份 CSS
+            shutil.copy(OUT / "docs.css", OUT_GUIDES / "docs.css")
+            print(f"  落地页       {len(guides_built)} 篇 → {OUT_GUIDES}")
+
     # ── sitemap.xml ──
     # 手写容易漏页，这里从 PAGES 直接生成，改文档自动跟着变
     BASE = "https://codeqc.net"
-    urls = [(f"{BASE}/", "1.0", "weekly")]
-    urls.append((f"{BASE}/docs/", "0.9", "weekly"))
+    # ★ 2026-12-14：全部加上 lastmod。原来 12 个 URL 一条都没有，
+    #   Google 看不到「内容更新过」的信号，等于告诉它这站永远不变。
+    #   日期来源只有一个：源 md 的 mtime（见 src_date）。
+    urls = [(f"{BASE}/", "1.0", "weekly", home_modified())]
+    urls.append((f"{BASE}/docs/", "0.9", "weekly", docs_index_modified))
     for name, title, _ in PAGES:
         if (DOCS / name).exists():
             # ★ 带尾斜杠（2026-12-09 改）
@@ -755,13 +1227,22 @@ def main() -> int:
             #   MKEO-S1-N1-L01 这类按归一化路径做键的检查会把所有站内
             #   指向文档页的链接判成"目标不存在"，入链永远是 0。
             #   CF Pages 两种形态都返 200，所以统一用带斜杠的规范形态。
-            urls.append((f"{BASE}/docs/{name.replace('.md', '')}/", "0.8", "monthly"))
+            urls.append((f"{BASE}/docs/{name.replace('.md', '')}/", "0.8", "monthly",
+                         src_date(DOCS / name)))
+
+    # 落地页（如果这一轮生成了）
+    if guides_built:
+        urls.append((f"{BASE}/guides/", "0.9", "weekly",
+                     max(m for _s, _z, m, _m in guides_built)))
+        for gslug, _sz, gmod, _m in guides_built:
+            urls.append((f"{BASE}/guides/{gslug}/", "0.8", "monthly", gmod))
 
     items = []
-    for loc, pri, freq in urls:
+    for loc, pri, freq, lastmod in urls:
         items.append(
             f"  <url>\n"
             f"    <loc>{loc}</loc>\n"
+            f"    <lastmod>{lastmod}</lastmod>\n"
             f"    <changefreq>{freq}</changefreq>\n"
             f"    <priority>{pri}</priority>\n"
             f"  </url>"
@@ -798,11 +1279,18 @@ def main() -> int:
         s = name.replace(".md", "")
         redirects.append(f"/docs/{s}.html".ljust(37) + f"/docs/{s}/".ljust(34) + "301")
         redirects.append(f"/docs/{s}".ljust(37) + f"/docs/{s}/".ljust(34) + "301")
+    # 落地页同样三种形态归一。guides 是这一轮新增的目录，
+    # 不写这三行的话 /guides/x、/guides/x.html 会和 /guides/x/ 同时 200，
+    # 重演 12-14 文档区那次「整批判成备用网页」的事故。
+    for gslug, _sz, _mod, _m in guides_built:
+        redirects.append(f"/guides/{gslug}.html".ljust(37) + f"/guides/{gslug}/".ljust(34) + "301")
+        redirects.append(f"/guides/{gslug}".ljust(37) + f"/guides/{gslug}/".ljust(34) + "301")
     redirects += [
         "",
         "# ── 静态资源与文档站放行（必须排在 301 之后）──",
         "/assets/*      /assets/:splat      200",
         "/docs/*        /docs/:splat        200",
+        "/guides/*      /guides/:splat      200",
         "/robots.txt    /robots.txt         200",
         "/sitemap.xml   /sitemap.xml        200",
         "",
@@ -814,7 +1302,7 @@ def main() -> int:
         "# 首页是纯静态单页（无 pushState/history 路由），不受影响。",
     ]
     (ROOT / "site" / "_redirects").write_text("\n".join(redirects) + "\n", encoding="utf-8")
-    print(f"  _redirects   {len(PAGES) * 2} 条规范化 301")
+    print(f"  _redirects   {len(PAGES) * 2 + len(guides_built) * 2} 条规范化 301")
 
     # ── 404.html ──
     # 删掉 `/* → /index.html 200` 兜底后，不存在的路径由 CF Pages 交给 404.html

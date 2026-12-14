@@ -3,12 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>验码器对接 · codeqc 文档</title>
-<meta name="description" content="等级归谁出、要不要买硬件、三条路径">
+<title>验码器要不要买：三条路径与合规等级归谁出</title>
+<meta name="description" content="ISO 验证为什么必须要验码器、几万到十几万差在哪、纯软件对账能做到什么程度。">
 <link rel="canonical" href="https://codeqc.net/docs/VERIFIER-INTEGRATION/">
-<link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
-<link rel="stylesheet" href="../assets/site.css">
-<link rel="stylesheet" href="docs.css">
+<meta property="article:modified_time" content="2026-12-09">
+<meta property="og:type" content="article">
+<meta property="og:title" content="验码器要不要买：三条路径与合规等级归谁出">
+<meta property="og:description" content="ISO 验证为什么必须要验码器、几万到十几万差在哪、纯软件对账能做到什么程度。">
+<meta property="og:url" content="https://codeqc.net/docs/VERIFIER-INTEGRATION/">
+<meta property="og:site_name" content="codeqc">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/docs/docs.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "TechArticle",
+   "headline": "验码器要不要买：三条路径与合规等级归谁出",
+   "description": "ISO 验证为什么必须要验码器、几万到十几万差在哪、纯软件对账能做到什么程度。",
+   "url": "https://codeqc.net/docs/VERIFIER-INTEGRATION/",
+   "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://codeqc.net/docs/VERIFIER-INTEGRATION/"
+   },
+   "dateModified": "2026-12-09",
+   "inLanguage": "zh-CN",
+   "author": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   },
+   "publisher": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "首页",
+     "item": "https://codeqc.net/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "文档",
+     "item": "https://codeqc.net/docs/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "验码器要不要买：三条路径与合规等级归谁出",
+     "item": "https://codeqc.net/docs/VERIFIER-INTEGRATION/"
+    }
+   ]
+  }
+ ]
+}
+</script>
 </head>
 <body>
 
@@ -22,17 +82,18 @@
       <div class="nav-grp">
         <button class="nav-btn" aria-expanded="false" aria-haspopup="true">文档<span class="nav-caret"></span></button>
         <div class="nav-menu">
-          <a href="QUALITY-STANDARDS"><b>质量与标准</b><span>我们的指标对到哪个标准，能声称到什么程度</span></a>
-          <a href="CALIBRATION-MAINTENANCE"><b>校准与维护</b><span>要不要校准、多久维护一次、业界怎么做</span></a>
-          <a href="ALERTING"><b>上报与告警</b><span>采集、趋势、告警三层怎么分，五条硬规则</span></a>
-          <a href="DOWNSTREAM"><b>结果往哪去</b><span>PLC/MES/追溯平台，谁接收、我们支持到哪</span></a>
-          <a href="ARCHITECTURE"><b>架构</b><span>三层结构、四接口、为什么这么分</span></a>
-          <a href="DIFFICULTIES"><b>四个难点</b><span>真正卡住人的是什么，按难度排，逐个解决</span></a>
-          <a href="PORTING"><b>板型移植</b><span>换一块板子要改什么，六个障碍按难度排</span></a>
-          <a href="UI-DESIGN"><b>界面设计</b><span>三类使用者、防错设计、为什么只有三个按钮</span></a>
-          <a href="CAPABILITY-GAPS"><b>能力缺口</b><span>做不到什么，以及为什么还没做</span></a>
+          <a href="QUALITY-STANDARDS"><b>喷码不合格怎么判定：ISO 15415 / 29158 等级对照</b><span>二维码、一维码、金属激光刻印、纯字符各按哪条标准判，A–F 等级怎么算，什么能声称什么不能。</span></a>
+          <a href="CALIBRATION-MAINTENANCE"><b>喷码检测设备要校准吗：漂移与维护周期</b><span>不标定为什么不等于不用管，光源老化会让阈值失效，多久查一次、查什么。</span></a>
+          <a href="ALERTING"><b>喷码质量怎么监控上报：采集、趋势、告警三层</b><span>三层各自负责什么，五条硬规则怎么定，为什么告警不能只看单件。</span></a>
+          <a href="DOWNSTREAM"><b>检测结果怎么给 PLC 和 MES：接口与边界</b><span>Modbus、TCP、文件三种出信号方式，MES 与追溯平台谁接收，我们支持到哪一步。</span></a>
+          <a href="ARCHITECTURE"><b>喷码检测系统的架构怎么分层：七层与四个接口</b><span>配置、编排、能力、推理、平台、表现、守护七层怎么分，换一块板子为什么只改一层。</span></a>
+          <a href="DIFFICULTIES"><b>喷码检测为什么难落地：四个真实难点</b><span>稳定性、不合格判定、打光成像、AI 认字，按难度排序，逐项写清当前状态和卡在哪。</span></a>
+          <a href="PORTING"><b>喷码检测怎么换硬件跑：六大移植障碍</b><span>RK3588、Jetson、树莓派各卡在哪，四个接口要填什么，障碍按难度排。</span></a>
+          <a href="UI-DESIGN"><b>产线检测软件界面该怎么设计：三个按钮的理由</b><span>操作工、工程师、老板三类人各自的界面，防错设计怎么做，为什么按钮要少。</span></a>
+          <a href="CAPABILITY-GAPS"><b>这套喷码检测系统做不到什么：能力缺口清单</b><span>模糊判定、GigE 相机、配方热切换、真机长跑，逐条列出没做的和为什么没做。</span></a>
         </div>
       </div>
+      <a class="nav-flat" href="/guides/">指南</a>
       <a class="nav-flat" href="/">首页</a>
       <div class="nav-grp">
         <button class="nav-btn" aria-expanded="false" aria-haspopup="true">回到首页<span class="nav-caret"></span></button>
@@ -395,9 +456,9 @@
     <div class="related-block">
       <div class="related-head">相关文档</div>
       <div class="related-grid">
-      <a class="rel-card" href="/docs/QUALITY-STANDARDS/"><span class="rel-k">QUALITY-STANDARDS</span><span class="rel-t">质量与标准</span><span class="rel-d">我们的指标对到哪个标准，能声称到什么程度</span></a>
-      <a class="rel-card" href="/docs/DOWNSTREAM/"><span class="rel-k">DOWNSTREAM</span><span class="rel-t">结果往哪去</span><span class="rel-d">PLC/MES/追溯平台，谁接收、我们支持到哪</span></a>
-      <a class="rel-card" href="/docs/CALIBRATION-MAINTENANCE/"><span class="rel-k">CALIBRATION-MAINTENANCE</span><span class="rel-t">校准与维护</span><span class="rel-d">要不要校准、多久维护一次、业界怎么做</span></a>
+      <a class="rel-card" href="/docs/QUALITY-STANDARDS/"><span class="rel-k">QUALITY-STANDARDS</span><span class="rel-t">喷码不合格怎么判定：ISO 15415 / 29158 等级对照</span><span class="rel-d">二维码、一维码、金属激光刻印、纯字符各按哪条标准判，A–F 等级怎么算，什么能声称什么不能。</span></a>
+      <a class="rel-card" href="/docs/DOWNSTREAM/"><span class="rel-k">DOWNSTREAM</span><span class="rel-t">检测结果怎么给 PLC 和 MES：接口与边界</span><span class="rel-d">Modbus、TCP、文件三种出信号方式，MES 与追溯平台谁接收，我们支持到哪一步。</span></a>
+      <a class="rel-card" href="/docs/CALIBRATION-MAINTENANCE/"><span class="rel-k">CALIBRATION-MAINTENANCE</span><span class="rel-t">喷码检测设备要校准吗：漂移与维护周期</span><span class="rel-d">不标定为什么不等于不用管，光源老化会让阈值失效，多久查一次、查什么。</span></a>
       <a class="rel-card rel-all" href="/docs/"><span class="rel-k">index</span><span class="rel-t">全部文档（十份）</span><span class="rel-d">按主题浏览：架构、质量、对接、运维、能力缺口</span></a>
       </div>
     </div>
@@ -421,7 +482,7 @@
 </footer>
 
 
-<script src="../assets/site.js"></script>
+<script src="/assets/site.js"></script>
 
 <script>
 (function () {

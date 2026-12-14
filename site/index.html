@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>codeqc · 开源的工业喷码质量检测系统</title>
-<meta name="description" content="相机 → 识别 → 判定 → PLC，一条链路打通。开源的喷码 OCV 检测软件，零授权成本，可在浏览器里改流程。实测 68 件/分，单帧 903ms。">
+<title>喷码检测系统_开源的工业喷码质量检测 OCV 软件</title>
+<meta name="description" content="相机 → 识别 → 判定 → PLC 一条链路打通，零授权成本。实测 68 件/分、单帧 903ms，在无 GPU 的普通工控机上。附喷码判定标准与做不到的能力清单。">
 <meta name="theme-color" content="#0b0f14">
-<meta name="keywords" content="喷码检测,喷码视觉检测系统,OCR检测,工业视觉,机器视觉,OCV,开源">
+<meta name="keywords" content="喷码检测,喷码视觉检测系统,OCR检测,工业视觉,机器视觉,OCV,喷码质量检测,开源">
 <link rel="canonical" href="https://codeqc.net/">
+<meta property="article:modified_time" content="2026-12-14">
 <meta property="og:url" content="https://codeqc.net/">
 <meta property="og:site_name" content="codeqc">
 <meta property="og:locale" content="zh_CN">
-<meta property="og:title" content="codeqc · 开源的工业喷码质量检测系统">
-<meta property="og:description" content="相机 → 识别 → 判定 → PLC。YAML 配流程，浏览器改参数，零授权成本。">
+<meta property="og:title" content="喷码检测系统_开源的工业喷码质量检测 OCV 软件">
+<meta property="og:description" content="相机 → 识别 → 判定 → PLC。YAML 配流程，浏览器改参数，零授权成本。实测 68 件/分。">
 <meta property="og:type" content="website">
 <!-- ★ 用 jpg 不用 svg：微信、知乎、脉脉都不渲染 SVG 预览图 -->
 <meta property="og:image" content="https://codeqc.net/assets/og-cover.jpg">
@@ -69,6 +70,53 @@
     "@id": "https://codeqc.net/#org"
    },
    "codeRepository": "https://github.com/McKayDai-MKD/codeqc"
+  },
+  {
+   "@type": "WebSite",
+   "@id": "https://codeqc.net/#website",
+   "url": "https://codeqc.net/",
+   "name": "codeqc",
+   "description": "开源的工业喷码质量检测（OCV）系统，附喷码判定标准与实测数据",
+   "inLanguage": "zh-CN",
+   "publisher": { "@id": "https://codeqc.net/#org" }
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://codeqc.net/#faq",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "喷码怎么判定合不合格？",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "不能靠扫码枪。扫码枪只读不评，同一个码手机能扫、产线读码器能扫，按 ISO 标准评下来可能只有 D 级。判定要分四类对象：一维码按 ISO 15416、二维码按 ISO 15415、金属激光刻印按 ISO/IEC TR 29158（DPM）、纯字符借 ISO 30116，且纯字符行业里没有 A–F 等级。等级取所有分项里的最低值。"
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "金属件上的激光刻印能用 ISO 15415 判等级吗？",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "不能。ISO 15415 是为黑墨印白纸写的，假设 90° 固定照明和 50% 二值阈值。钢、铝、钛上的激光刻印是灰对灰，对比度可能只有 10%–20%，这套假设直接崩掉。金属件要用 ISO/IEC TR 29158，试 30°/45°/90° 定向与半球漫射四种照明，参数名也从符号反差换成单元对比度 CC，报告必须写明照明角度。"
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "喷码检测能跑多快？需要 GPU 吗？",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "单帧约 903ms、常驻吞吐 68 件/分钟，实测于一台无 GPU、CPU 不支持 AVX2 的老 x86 工控机，纯 CPU 运行。其中 OCR 占 860ms，是绝对瓶颈。节拍 ≤30 件/分余量充足；超过 60 件/分纯 CPU 不可行，需要 NPU（如 RK3588）或 GPU。"
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "开源喷码检测和商业视觉软件差在哪？",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "商业软件赢在所有工况都稳，那靠二十年积累的真实样本；开源方案赢在零授权成本、配置是纯文本可版本管理、源码在客户手里、可当场拿最差的件实测。开源方案明确不如人的地方包括：缺样本导致精度不稳、没经过长期产线验证、没有 7×24 技术支持、不做 CE/FCC 认证。"
+     }
+    }
+   ]
   }
  ]
 }
@@ -1963,28 +2011,43 @@ codeqc run pipelines/example-metal.yaml
 <section class="sec" id="reading">
   <div class="wrap">
     <div class="sec-head">
-      <span class="sec-kicker">Further Reading</span>
-      <h2>想深究的，<em>十份文档</em>在这</h2>
+      <span class="sec-kicker">Guides</span>
+      <h2>一页回答一个问题，<em>四篇指南</em></h2>
       <p>
-        这个页面只讲结论。为什么要这么定、哪条标准说了什么、
-        我们还差什么 —— 都在文档里，不在这里重复。
+        文档讲「为什么这么设计」，指南讲「你这事具体怎么办」。
+        每篇都给标准出处、给实测数字、给做不到的地方。
       </p>
     </div>
     <div class="read-grid">
+      <a class="read-card" href="/guides/inkjet-pass-fail-criteria/">
+        <div class="rc-k">最常被问</div>
+        <div class="rc-t">喷码到底合不合格，按什么判</div>
+        <p>四类对象四套标准、A–F 怎么算、各行业实际验收门槛。扫码枪只读不评这件事，很多人到验收时才发现。</p>
+      </a>
+      <a class="read-card" href="/guides/dpm-metal-laser-vs-iso-15415/">
+        <div class="rc-k">最容易错</div>
+        <div class="rc-t">金属激光刻印为什么不能套 15415</div>
+        <p>灰对灰的对比度让整套假设崩掉。要用 29158 的四种照明和 Cell Contrast，报告还得写明照明角度。</p>
+      </a>
+      <a class="read-card" href="/guides/inkjet-ocv-line-speed/">
+        <div class="rc-k">最多争议</div>
+        <div class="rc-t">68 件/分是怎么测出来的</div>
+        <p>903ms 拆到七个节点，OCR 占 95%。什么节拍纯 CPU 够用，什么节拍必须放弃。</p>
+      </a>
+      <a class="read-card" href="/guides/inkjet-ocv-open-source-vs-commercial/">
+        <div class="rc-k">要说清</div>
+        <div class="rc-t">开源和商业视觉软件差在哪</div>
+        <p>八个维度逐条对比，包括我们明确输的那六条。授权费按台复利这件事被低估了。</p>
+      </a>
+      <a class="read-card" href="/guides/">
+        <div class="rc-k">全部</div>
+        <div class="rc-t">指南总目录</div>
+        <p>四篇指南的入口。之后每解决一个新问题就往这里加一篇，不追数量，只写有实测的。</p>
+      </a>
       <a class="read-card" href="/docs/">
-        <div class="rc-k">全部文档</div>
+        <div class="rc-k">想深究</div>
         <div class="rc-t">文档总目录（十份）</div>
         <p>架构、质量与标准、验码器对接、校准维护、上报与告警、结果去向、移植、界面、难点、能力缺口。</p>
-      </a>
-      <a class="read-card" href="/docs/QUALITY-STANDARDS/">
-        <div class="rc-k">最常被问</div>
-        <div class="rc-t">质量与标准</div>
-        <p>每个指标对到哪条 ISO、能声称到什么程度、为什么不能出合规等级。</p>
-      </a>
-      <a class="read-card" href="/docs/CAPABILITY-GAPS/">
-        <div class="rc-k">建议先看</div>
-        <div class="rc-t">能力缺口</div>
-        <p>做不到什么，以及为什么还没做。这一份最不讨好，但最该先读。</p>
       </a>
     </div>
   </div>

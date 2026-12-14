@@ -1,5 +1,4 @@
-/* 文档站样式：在官网视觉系统上做减法，正文优先 */
-.docs-wrap {
+/* 文档站样式：在官网视觉系统上做减法，正文优先 */.docs-wrap {
   max-width: 1180px; margin: 0 auto; padding: 32px var(--gap) 64px;
   display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 40px;
   position: relative; z-index: 1;
@@ -29,7 +28,11 @@
   font-family: var(--mono); font-size: 11px; color: var(--c-signal);
   letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px;
 }
-.docs-body { min-width: 0; max-width: 76ch; }
+/* ★ 2026-12-14 修：max-width:76ch 在手机上会把正文撑到 ~540px，
+   而 grid 的 minmax(0,1fr) 只给了 359px —— 76ch 以本体字号算，
+   于是内容溢出到屏幕外（body.scrollWidth 616 > 视口 375）。
+   加 width:100% 让它在窄屏收缩，76ch 只在宽屏起作用。 */
+.docs-body { min-width: 0; width: 100%; max-width: 76ch; }
 .docs-body h1 {
   font-size: clamp(24px, 3.2vw, 34px); margin: 0 0 22px;
   letter-spacing: -.02em; line-height: 1.25;
@@ -45,8 +48,13 @@
 .docs-body ul, .docs-body ol { margin: 12px 0; padding-left: 22px; color: var(--c-dim); }
 .docs-body li { margin: 6px 0; line-height: 1.75; }
 .docs-body code {
+  /* ★ 2026-12-14：长串（命令、路径、DPM 报告代码）默认不换行，
+     在手机上会把整个正文撑出屏幕 —— 实测一个 CODE 元素宽 576px，
+     视口只有 375px。允许任意位置断行，代价是长命令折成两行，
+     比内容跑到屏幕外看不到要好得多。 */
   font-size: 12.5px; background: var(--c-panel2); border: 1px solid var(--c-line);
   border-radius: 3px; padding: 1px 5px; color: var(--c-signal);
+  overflow-wrap: anywhere; word-break: break-word;
 }
 .docs-body pre {
   margin: 16px 0; padding: 14px 16px; overflow-x: auto;
@@ -61,7 +69,7 @@
 }
 .docs-body blockquote p { margin: 0; }
 .docs-body hr { margin: 32px 0; border: none; border-top: 1px solid var(--c-line); }
-.docs-body .table-wrap { overflow-x: auto; margin: 16px 0; border: 1px solid var(--c-line); border-radius: 5px; }
+.docs-body .table-wrap { overflow-x: auto; margin: 16px 0; border: 1px solid var(--c-line); border-radius: 5px; max-width: 100%; }
 .docs-body table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 460px; }
 .docs-body th {
   text-align: left; padding: 9px 12px; background: var(--c-panel2);
@@ -73,7 +81,11 @@
 .docs-body a { color: var(--c-info); }
 
 @media (max-width: 900px) {
-  .docs-wrap { grid-template-columns: 1fr; gap: 18px; }
+  /* ★ 2026-12-14：手机上 grid 变单列后，还要保证 grid item 不会
+     被内容撑宽。minmax(0,1fr) 只约束列，item 自己的 min-width 仍可能
+     是 auto —— 显式写 0 才彻底断掉这条撑宽链。 */
+  .docs-wrap { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .docs-wrap > * { min-width: 0; }
   .docs-side { position: static; }
 
   /* ★ 手机上目录会占满一屏，正文被挤到看不见的地方。
@@ -98,6 +110,17 @@
 }
 @media (max-width: 560px) {
   .side-toc { columns: 1; }
+}
+
+/* 落地页专属 */
+.guide-lede {
+  font-size: 16.5px; line-height: 1.85; color: var(--c-text);
+  margin: 0 0 10px; padding-left: 14px;
+  border-left: 2px solid var(--c-signal);
+}
+.guide-meta {
+  font-family: var(--mono); font-size: 11.5px; color: var(--c-faint);
+  margin: 0 0 28px;
 }
 
 /* 文档首页卡片 */
