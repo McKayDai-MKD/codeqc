@@ -1,19 +1,37 @@
-# SPA 兜底：只接住"看起来像页面"的路径，避免把 robots.txt / assets / docs 吃掉。
-#
-# 之前的 `/*  /index.html  200` 太粗暴：
-#   - robots.txt 返回 200 但内容是 HTML，搜索引擎读不懂
-#   - 任何拼错的资源路径都静默回首页，排查困难
+# ★ 本文件由 tools/build-docs.py（build_docs）自动生成，勿手改。
+#   文档页规范形态 = /docs/X/（带尾斜杠），与 sitemap / canonical / 站内链接一致。
+#   其余两种形态（无斜杠、.html）一律 301 到规范形态，消除重复页。
 
-# 静态文件与文档站一律放行，不兜底
+/docs/DIFFICULTIES.html              /docs/DIFFICULTIES/               301
+/docs/DIFFICULTIES                   /docs/DIFFICULTIES/               301
+/docs/ARCHITECTURE.html              /docs/ARCHITECTURE/               301
+/docs/ARCHITECTURE                   /docs/ARCHITECTURE/               301
+/docs/QUALITY-STANDARDS.html         /docs/QUALITY-STANDARDS/          301
+/docs/QUALITY-STANDARDS              /docs/QUALITY-STANDARDS/          301
+/docs/VERIFIER-INTEGRATION.html      /docs/VERIFIER-INTEGRATION/       301
+/docs/VERIFIER-INTEGRATION           /docs/VERIFIER-INTEGRATION/       301
+/docs/CALIBRATION-MAINTENANCE.html   /docs/CALIBRATION-MAINTENANCE/    301
+/docs/CALIBRATION-MAINTENANCE        /docs/CALIBRATION-MAINTENANCE/    301
+/docs/ALERTING.html                  /docs/ALERTING/                   301
+/docs/ALERTING                       /docs/ALERTING/                   301
+/docs/DOWNSTREAM.html                /docs/DOWNSTREAM/                 301
+/docs/DOWNSTREAM                     /docs/DOWNSTREAM/                 301
+/docs/PORTING.html                   /docs/PORTING/                    301
+/docs/PORTING                        /docs/PORTING/                    301
+/docs/UI-DESIGN.html                 /docs/UI-DESIGN/                  301
+/docs/UI-DESIGN                      /docs/UI-DESIGN/                  301
+/docs/CAPABILITY-GAPS.html           /docs/CAPABILITY-GAPS/            301
+/docs/CAPABILITY-GAPS                /docs/CAPABILITY-GAPS/            301
+
+# ── 静态资源与文档站放行（必须排在 301 之后）──
 /assets/*      /assets/:splat      200
 /docs/*        /docs/:splat        200
 /robots.txt    /robots.txt         200
 /sitemap.xml   /sitemap.xml        200
 
-# 百度站长验证文件：Cloudflare Pages 会把 *.html 308 到无后缀，
-# 而百度校验器既不跟跳转，也不接受重写，必须真是"路径 = 文件名 + .html"。
-# 所以磁盘上放带 .html 的原文件副本，这里只做放行（后面那条 /* 兜底会吃掉它）。
+# 百度站长验证文件：校验器既不跟跳转也不接受重写，必须真是「路径 = 文件名+.html」
 /baidu_verify_codeva-8C5uJCEuXz.html  /baidu_verify_codeva-8C5uJCEuXz.html  200
 
-# 其余路径回首页（保留演示时"随便点不 404"的体验）
-/*  /index.html  200
+# 不设 /* 兜底：原先的 /* → /index.html 200 让任意垃圾路径都返回 200 首页，
+# 制造大量软 404。删掉后交给站点根 404.html，由 CF Pages 自动返回 404。
+# 首页是纯静态单页（无 pushState/history 路由），不受影响。

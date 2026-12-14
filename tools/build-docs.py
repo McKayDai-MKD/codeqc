@@ -94,7 +94,7 @@ def related_html(cur: str) -> str:
         # desc 里可能有 **加粗** 标记，这里去掉，卡片里不用
         desc = desc.replace("**", "")
         items.append(
-            f'      <a class="rel-card" href="/docs/{slug}">'
+            f'      <a class="rel-card" href="/docs/{slug}/">'
             f'<span class="rel-k">{slug}</span>'
             f'<span class="rel-t">{title}</span>'
             f'<span class="rel-d">{desc}</span></a>')
@@ -150,9 +150,11 @@ def inline(text: str) -> str:
         if base.endswith(".md"):
             target = Path(base).name
             if target in {p[0] for p in PAGES}:
-                # 无扩展名：Cloudflare Pages 会 308 把 .html 去掉，
-                # 直接写成无扩展名可以少一跳，链接也更干净
-                url = target.replace(".md", "") + frag
+                # ★ 规范形态是「带尾斜杠」（2026-12-14 统一）
+                #   与 sitemap / canonical / _redirects 三处保持一致，
+                #   否则每次点击都要多一跳 301，且 GSC 会把不带斜杠的
+                #   判成「备用网页」而不收录。
+                url = target.replace(".md", "") + "/" + frag
             else:
                 url = f"https://github.com/McKayDai-MKD/codeqc/blob/main/{target}{frag}"
         return f'<a href="{url}">{label}</a>'
@@ -331,7 +333,7 @@ TPL = """<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title} · codeqc 文档</title>
 <meta name="description" content="{desc}">
-<link rel="canonical" href="https://codeqc.net/docs/{slug}">
+<link rel="canonical" href="https://codeqc.net/docs/{slug}/">
 <link rel="icon" type="image/svg+xml" href="../assets/logo.svg">
 <link rel="stylesheet" href="../assets/site.css">
 <link rel="stylesheet" href="docs.css">
@@ -650,7 +652,7 @@ def main() -> int:
         if not (DOCS / name).exists():
             continue
         cards.append(
-            f'      <a class="doc-card" href="{name.replace(".md", "")}">\n'
+            f'      <a class="doc-card" href="{name.replace(".md", "")}/">\n'
             f'        <div class="dc-k">{name}</div>\n'
             f'        <div class="dc-t">{title}</div>\n'
             f'        <div class="dc-d">{html.escape(desc)}</div>\n'
@@ -772,6 +774,83 @@ def main() -> int:
     )
     (ROOT / "site" / "sitemap.xml").write_text(sitemap, encoding="utf-8")
     print(f"  sitemap.xml  {len(urls)} 个 URL")
+
+    # ── _redirects：文档页 URL 规范化（2026-12-14）──
+    # 事故背景：同一篇文档曾有 /docs/X、/docs/X/、/docs/X.html 三个 200 地址，
+    #   GSC 把 sitemap 提交的「带斜杠」版本判为「备用网页（有适当的规范标记）」，
+    #   10 篇文档全部不入索引 —— 文档区实际等于未被收录。
+    #
+    # ★ 为什么必须逐条穷举，不能用通配：
+    #   1) 占位符名只允许 [A-Za-z]\w*，写 /docs/:slug.html 时
+    #      "slug.html" 不是合法占位符名，整条规则会被静默忽略；
+    #   2) /docs/:slug → /docs/:slug/ 会把带斜杠的请求一并匹配上，
+    #      造成无限 301（redirects 无论资源是否存在都会执行）。
+    #   文档数量有限，从 PAGES 直接生成最稳：加一篇文档自动多两行。
+    redirects = [
+        "# ★ 本文件由 tools/build-docs.py（build_docs）自动生成，勿手改。",
+        "#   文档页规范形态 = /docs/X/（带尾斜杠），与 sitemap / canonical / 站内链接一致。",
+        "#   其余两种形态（无斜杠、.html）一律 301 到规范形态，消除重复页。",
+        "",
+    ]
+    for name, _title, _desc in PAGES:
+        if not (DOCS / name).exists():
+            continue
+        s = name.replace(".md", "")
+        redirects.append(f"/docs/{s}.html".ljust(37) + f"/docs/{s}/".ljust(34) + "301")
+        redirects.append(f"/docs/{s}".ljust(37) + f"/docs/{s}/".ljust(34) + "301")
+    redirects += [
+        "",
+        "# ── 静态资源与文档站放行（必须排在 301 之后）──",
+        "/assets/*      /assets/:splat      200",
+        "/docs/*        /docs/:splat        200",
+        "/robots.txt    /robots.txt         200",
+        "/sitemap.xml   /sitemap.xml        200",
+        "",
+        "# 百度站长验证文件：校验器既不跟跳转也不接受重写，必须真是「路径 = 文件名+.html」",
+        "/baidu_verify_codeva-8C5uJCEuXz.html  /baidu_verify_codeva-8C5uJCEuXz.html  200",
+        "",
+        "# 不设 /* 兜底：原先的 /* → /index.html 200 让任意垃圾路径都返回 200 首页，",
+        "# 制造大量软 404。删掉后交给站点根 404.html，由 CF Pages 自动返回 404。",
+        "# 首页是纯静态单页（无 pushState/history 路由），不受影响。",
+    ]
+    (ROOT / "site" / "_redirects").write_text("\n".join(redirects) + "\n", encoding="utf-8")
+    print(f"  _redirects   {len(PAGES) * 2} 条规范化 301")
+
+    # ── 404.html ──
+    # 删掉 `/* → /index.html 200` 兜底后，不存在的路径由 CF Pages 交给 404.html
+    # 并返回真 404。之前没有这个文件，会落到平台默认的素白页面。
+    # robots.txt 里早有 `Disallow: /404.html`，说明本来就规划要它。
+    notfound = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>页面不存在 · codeqc</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/site.css">
+<style>
+.nf{max-width:620px;margin:0 auto;padding:110px 24px;text-align:center}
+.nf code{font-size:13px;opacity:.75}
+.nf h1{font-size:26px;margin:0 0 14px;letter-spacing:-.01em}
+.nf p{font-size:15px;line-height:1.75;opacity:.72;margin:0 0 26px}
+.nf a{display:inline-block;padding:10px 20px;margin:0 6px;
+  border:1px solid currentColor;border-radius:5px;text-decoration:none;font-size:14px}
+</style>
+</head>
+<body>
+<div class="nf">
+  <p><code>404</code></p>
+  <h1>这个地址没有对应的页面</h1>
+  <p>可能是链接输错了，或者这一页已经改名。<br>站内可访问的内容都在文档目录里。</p>
+  <a href="/">回首页</a>
+  <a href="/docs/">看文档</a>
+</div>
+</body>
+</html>
+"""
+    (ROOT / "site" / "404.html").write_text(notfound, encoding="utf-8")
+    print("  404.html     已生成")
 
     print(f"已生成 {len(built)} 个文档页 + 1 个索引 → {OUT}")
     for name, size in built:
