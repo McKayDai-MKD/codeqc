@@ -2,7 +2,7 @@
 
 **日期**：2026-12-09 11:21–11:35
 **站点**：https://codeqc.net
-**工具**：`sub-projects/mkeo/scripts/mkeo-check.py`
+**工具**：`mkeo-check.py`（mkeo 已开源：[McKayDai-MKD/mkeo](https://github.com/McKayDai-MKD/mkeo)，脚本在 `scripts/mkeo-check.py`）
 **最终结果**：**exit 0 · 通过 8 · 不通过 0 · 需人工 2**
 **提交**：`2a4887a`（已推 GitHub main）
 
