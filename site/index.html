@@ -2012,7 +2012,7 @@ codeqc run pipelines/example-metal.yaml
   <div class="wrap">
     <div class="sec-head">
       <span class="sec-kicker">Guides</span>
-      <h2>一页回答一个问题，<em>四篇指南</em></h2>
+      <h2>一页回答一个问题，<em>九篇指南</em></h2>
       <p>
         文档讲「为什么这么设计」，指南讲「你这事具体怎么办」。
         每篇都给标准出处、给实测数字、给做不到的地方。
@@ -2039,10 +2039,35 @@ codeqc run pipelines/example-metal.yaml
         <div class="rc-t">开源和商业视觉软件差在哪</div>
         <p>八个维度逐条对比，包括我们明确输的那六条。授权费按台复利这件事被低估了。</p>
       </a>
+      <a class="read-card" href="/guides/verifier-report-vs-line-camera/">
+        <div class="rc-k">验收最常问</div>
+        <div class="rc-t">产线相机为什么出不了 A–F 等级</div>
+        <p>差的是固定照明、标准孔径和定期校准三样。验码器几万到十几万值不值、报告怎么接、对账有什么用。</p>
+      </a>
+      <a class="read-card" href="/guides/detection-result-to-plc-mes/">
+        <div class="rc-k">对接</div>
+        <div class="rc-t">结果往哪去：PLC 只收一个 bit</div>
+        <p>动作信号走 PLC，数据记录走 MES/QMS，两条链路不能合并。接口能接什么、接不了什么，照实说。</p>
+      </a>
+      <a class="read-card" href="/guides/camera-drift-calibration/">
+        <div class="rc-k">最隐蔽</div>
+        <div class="rc-t">光源慢慢老化，检测指标还是全绿的</div>
+        <p>一张良品压暗 25%，八维指标一个都没动——都是比值。补一条绝对亮度指标，再谈基线和维护周期。</p>
+      </a>
+      <a class="read-card" href="/guides/production-line-downtime-and-stability/">
+        <div class="rc-k">上产线前</div>
+        <div class="rc-t">让产线停下来的六件事</div>
+        <p>相机掉线、PLC 抖动、磁盘写满、断电重启、忘改配方、内存泄漏。跟算法无关，但都能停线。</p>
+      </a>
+      <a class="read-card" href="/guides/alarm-noise-and-equipment-vs-product/">
+        <div class="rc-k">报警</div>
+        <div class="rc-t">告警很多≠告警有用</div>
+        <p>去重、能自愈、限流但不丢。还有一个坑：设备状态正常不能代表产品合格。</p>
+      </a>
       <a class="read-card" href="/guides/">
         <div class="rc-k">全部</div>
-        <div class="rc-t">指南总目录</div>
-        <p>四篇指南的入口。之后每解决一个新问题就往这里加一篇，不追数量，只写有实测的。</p>
+        <div class="rc-t">指南总目录（九篇）</div>
+        <p>九篇指南的入口。之后每解决一个新问题就往这里加一篇，不追数量，只写有实测的。</p>
       </a>
       <a class="read-card" href="/docs/">
         <div class="rc-k">想深究</div>
