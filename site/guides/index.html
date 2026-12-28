@@ -6,7 +6,7 @@
 <title>喷码检测指南：判定标准、DPM、节拍与选型</title>
 <meta name="description" content="一页回答一个问题：喷码怎么判不合格、金属件为什么不能套 15415、产线节拍怎么算、开源和商业方案差在哪。">
 <link rel="canonical" href="https://codeqc.net/guides/">
-<meta property="article:modified_time" content="2026-12-14">
+<meta property="article:modified_time" content="2026-12-28">
 <link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
 <link rel="stylesheet" href="/assets/site.css">
 <link rel="stylesheet" href="/guides/docs.css">
@@ -23,7 +23,7 @@
     "@type": "WebPage",
     "@id": "https://codeqc.net/guides/"
    },
-   "dateModified": "2026-12-14",
+   "dateModified": "2026-12-28",
    "inLanguage": "zh-CN",
    "author": {
     "@type": "Organization",
@@ -92,6 +92,21 @@
       每篇都给数字、给标准出处、给做不到的地方 —— 没有一句是"视情况而定"。
     </p>
     <div class="doc-cards">
+      <a class="doc-card" href="alarm-noise-and-equipment-vs-product/">
+        <div class="dc-k">2026-12-28</div>
+        <div class="dc-t">告警很多≠告警有用：工业视觉的告警层怎么设计</div>
+        <div class="dc-d">一个没人看见的告警等于没有告警。但每帧报一次，人就学会无视了——比不报警更糟。告警要能去重、能自愈、限流但不丢，还要防一个坑：设备状态正常不能代表产品合格。</div>
+      </a>
+      <a class="doc-card" href="camera-drift-calibration/">
+        <div class="dc-k">2026-12-28</div>
+        <div class="dc-t">光源慢慢老化，检测指标还是全绿的</div>
+        <div class="dc-d">一张良品整体压暗 25%，八维指标一个都没动——因为它们都是比值。光源老化是产线最常见的漂移来源，靠相对量测不出来。补一条测绝对亮度的指标，再谈基线和维护周期。</div>
+      </a>
+      <a class="doc-card" href="detection-result-to-plc-mes/">
+        <div class="dc-k">2026-12-28</div>
+        <div class="dc-t">检测结果往哪去：PLC 收到的只是一个 bit</div>
+        <div class="dc-d">动作信号（OK/NG 一个 bit）走 PLC 驱动剔除，数据记录（文字、指标、图像）走 MES/QMS。合并成一条通道，结果两头不落好。各接口能接什么、接不了什么，照实说。</div>
+      </a>
       <a class="doc-card" href="dpm-metal-laser-vs-iso-15415/">
         <div class="dc-k">2026-12-14</div>
         <div class="dc-t">金属件上的激光刻印，为什么不能套二维码那套标准</div>
@@ -111,6 +126,16 @@
         <div class="dc-k">2026-12-14</div>
         <div class="dc-t">喷码到底合不合格，按什么判？</div>
         <div class="dc-d">喷码合不合格不能靠&quot;扫得出来&quot;。四类对象四套标准，A–F 等级取最低分项，附各行业实际验收门槛表与 ISO 验证和分级的分界。</div>
+      </a>
+      <a class="doc-card" href="production-line-downtime-and-stability/">
+        <div class="dc-k">2026-12-28</div>
+        <div class="dc-t">让产线停下来的，从来不是算法不够聪明</div>
+        <div class="dc-d">相机掉线、PLC 抖动、磁盘写满、断电重启、换产品忘改配方、内存泄漏。六个都跟算法无关，但都能让产线停。逐条说清现在做到什么程度、怎么验。</div>
+      </a>
+      <a class="doc-card" href="verifier-report-vs-line-camera/">
+        <div class="dc-k">2026-12-28</div>
+        <div class="dc-t">客户要 A–F 等级报告，产线相机给不了</div>
+        <div class="dc-d">产线相机拍一张照片出不了 A–F 等级——差的是固定照明、标准孔径和定期校准这三样。验码器几万到十几万，值不值得买、报告怎么接、对账有什么用，一次说清。</div>
       </a>
     </div>
   </div>

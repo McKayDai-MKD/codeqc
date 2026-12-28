@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工业视觉告警怎么设计：去重、限流，和&quot;设备状态≠产品合格&quot;</title>
+<meta name="description" content="一个没人看见的告警等于没有告警。但每帧报一次，人就学会无视了——比不报警更糟。告警要能去重、能自愈、限流但不丢，还要防一个坑：设备状态正常不能代表产品合格。">
+<link rel="canonical" href="https://codeqc.net/guides/alarm-noise-and-equipment-vs-product/">
+<meta property="article:modified_time" content="2026-12-28">
+<meta property="og:type" content="article">
+<meta property="og:title" content="工业视觉告警怎么设计：去重、限流，和&quot;设备状态≠产品合格&quot;">
+<meta property="og:description" content="一个没人看见的告警等于没有告警。但每帧报一次，人就学会无视了——比不报警更糟。告警要能去重、能自愈、限流但不丢，还要防一个坑：设备状态正常不能代表产品合格。">
+<meta property="og:url" content="https://codeqc.net/guides/alarm-noise-and-equipment-vs-product/">
+<meta property="og:site_name" content="codeqc">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://codeqc.net/assets/og-cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/guides/docs.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "Article",
+   "headline": "工业视觉告警怎么设计：去重、限流，和\"设备状态≠产品合格\"",
+   "description": "一个没人看见的告警等于没有告警。但每帧报一次，人就学会无视了——比不报警更糟。告警要能去重、能自愈、限流但不丢，还要防一个坑：设备状态正常不能代表产品合格。",
+   "url": "https://codeqc.net/guides/alarm-noise-and-equipment-vs-product/",
+   "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://codeqc.net/guides/alarm-noise-and-equipment-vs-product/"
+   },
+   "dateModified": "2026-12-28",
+   "inLanguage": "zh-CN",
+   "author": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   },
+   "publisher": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "首页",
+     "item": "https://codeqc.net/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "指南",
+     "item": "https://codeqc.net/guides/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "工业视觉告警怎么设计：去重、限流，和\"设备状态≠产品合格\"",
+     "item": "https://codeqc.net/guides/alarm-noise-and-equipment-vs-product/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">指南</span>
+    </div>
+    <nav class="nav" id="nav">
+      <a class="nav-flat" href="/guides/">全部指南</a>
+      <a class="nav-flat" href="/docs/">文档</a>
+      <a class="nav-flat" href="/">首页</a>
+    </nav>
+    <button class="burger" id="burger" aria-label="菜单" aria-expanded="false">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 6h14M3 10h14M3 14h14"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<div class="docs-wrap">
+  <aside class="docs-side">
+    <div class="side-title">本页目录</div>
+    <ul class="side-toc">
+      <li><a href="#一个没人看见的告警等于没有告警" class="d2">一个没人看见的告警等于没有告警</a></li>
+      <li><a href="#三层分工别重复造" class="d2">三层分工，别重复造</a></li>
+      <li><a href="#五条硬规则" class="d2">五条硬规则</a></li>
+      <li><a href="#1-必须去重" class="d3">1. 必须去重</a></li>
+      <li><a href="#2-必须能自愈关闭" class="d3">2. 必须能自愈关闭</a></li>
+      <li><a href="#3-必须限流但不能丢" class="d3">3. 必须限流，但不能丢</a></li>
+      <li><a href="#4-分级走不同通道" class="d3">4. 分级走不同通道</a></li>
+      <li><a href="#5-断网也必须能看到" class="d3">5. 断网也必须能看到</a></li>
+      <li><a href="#一个必须防的坑设备状态-产品质量" class="d2">一个必须防的坑：设备状态 ≠ 产品质量</a></li>
+      <li><a href="#完整链路" class="d2">完整链路</a></li>
+      <li><a href="#诚实边界" class="d2">诚实边界</a></li>
+    </ul>
+  </aside>
+
+  <main id="main">
+    <article class="docs-body">
+      <div class="docs-kicker">指南 · codeqc</div>
+      <h1>告警很多≠告警有用：工业视觉的告警层怎么设计</h1>
+      <p class="guide-lede">工业现场最典型的失败模式不是"系统没发现"，而是"发现了但没人知道，直到批量返工"。这篇讲告警层的五条硬规则，以及一个把设备状态当产品质量的坑。</p>
+      <p class="guide-meta">最后更新 2026-12-28</p>
+<h2 id="一个没人看见的告警等于没有告警">一个没人看见的告警等于没有告警</h2>
+<p>判断和发送必须分开：判断在产线里跑，发送走网络、可能失败。 告警层的目标不是"发出去"，是<b>让人在正确的时候看到正确的事</b>。</p>
+<h2 id="三层分工别重复造">三层分工，别重复造</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>层</th>
+<th>回答什么</th>
+<th>状态</th>
+</tr></thead><tbody>
+<tr>
+<td><b>采集/上报</b></td>
+<td>数据存哪、怎么查</td>
+<td>SQLite 双表：明细 7 天 + 小时聚合 2 年</td>
+</tr>
+<tr>
+<td><b>趋势判断</b></td>
+<td>相对基线偏了多少</td>
+<td>已有</td>
+</tr>
+<tr>
+<td><b>告警</b></td>
+<td><b>怎么让人知道</b></td>
+<td>已有</td>
+</tr>
+</tbody></table></div>
+<p>三层各自负责自己的问题。判断层不碰"怎么发"，发送层不碰"要不要发"。</p>
+<h2 id="五条硬规则">五条硬规则</h2>
+<h3 id="1-必须去重">1. 必须去重</h3>
+<p>同一问题连续出现，<b>只算一条事件</b>。</p>
+<p>不这么做的后果很具体：每帧报一次，一晚上几百条通知，人就学会无视了 ——<b>这比不报警更糟</b>。</p>
+<p>实现：用 <code>key</code> 做去重依据，30 分钟（严重）/ 60 分钟（警告）窗口内只发一次， 但 <code>count</code> 累加，所以"这个问题出现了 500 次"这个信息不会丢。</p>
+<blockquote><code>key</code> 里绝对不能带时间戳或随机数，否则去重失效。</blockquote>
+<h3 id="2-必须能自愈关闭">2. 必须能自愈关闭</h3>
+<p>问题消失时要发"已恢复"通知，否则人不知道还要不要管。</p>
+<h3 id="3-必须限流但不能丢">3. 必须限流，但不能丢</h3>
+<p>超过每小时上限时，<b>合并成一条汇总</b>，不是丢弃。 丢掉会让人以为没事；汇总会让人知道"有情况而且很多"。</p>
+<p>附加规则：<b>新告警优先于恢复通知</b>。大面积恢复时一次产生几十条， 会把新的问题淹没，所以新告警先走。</p>
+<h3 id="4-分级走不同通道">4. 分级走不同通道</h3>
+<p>严重走电话/短信，警告走屏幕/邮件，提示只记日志。<b>通道要和严重程度匹配</b>， 所有事情都发到同一个地方，等于没有分级。</p>
+<h3 id="5-断网也必须能看到">5. 断网也必须能看到</h3>
+<p>告警不能完全依赖网络。屏幕上要有一块本地可见的状态，网络断了也知道有情况。</p>
+<h2 id="一个必须防的坑设备状态-产品质量">一个必须防的坑：设备状态 ≠ 产品质量</h2>
+<p>加"照明水平"指标时踩到的：</p>
+<p>那张找不到字的噪声图（PCS 为零），加了亮度指标之后，报告从"不可判定"变成了 <b>"合格"</b>。</p>
+<p><b>推论荒谬：光照正常，所以产品合格。</b></p>
+<p>根因：指标状态在没有阈值时默认返回"ok"，而它参与了质量判定。</p>
+<p><b>修法：设备状态项不参与质量判定。</b> 两个方向都要对：</p>
+<ul>
+<li>设备项异常 → <b>不能</b>把合格品判成不良</li>
+<li>设备项正常 → <b>不能</b>让不可判定的产品变成合格</li>
+</ul>
+<h2 id="完整链路">完整链路</h2>
+<pre><code>相机取图
+   ↓
+算八维指标 + 照明水平
+   ↓
+跟良品基线比，超出容差就是漂移
+   ↓
+去重 / 限流 / 生成告警 / 带"先查哪里"
+   ↓
+按级别分发到 log / screen / webhook / email
+   ↓
+人看到 → 去查光源 / 清洁镜头 / 紧固螺丝</code></pre>
+<p>每条告警都要带"先查哪里"。只告诉人"有问题"是把判断推回给人， 告诉人"先查光源"才是软件该干的。</p>
+<h2 id="诚实边界">诚实边界</h2>
+<ul>
+<li>告警层已实现，但<b>没有在真实产线上跑过长期</b>。</li>
+<li>"断网也必须能看到"这一条：本地状态有，但要保证断网时告警处置流程不断，</li>
+</ul>
+<p>还得靠现场那套值班机制，软件管不了。</p>
+<ul>
+<li>分级的阈值、通道、值班人，<b>因厂而异</b>，没有一套通吃的配置。</li>
+</ul>
+    <div class="related-block">
+      <div class="related-head">接着往下看</div>
+      <div class="related-grid">
+      <a class="rel-card rel-all" href="/docs/"><span class="rel-k">docs</span><span class="rel-t">全部文档（十份）</span><span class="rel-d">讲"为什么这么设计"和"哪里还不行"</span></a>
+      </div>
+    </div>
+
+    </article>
+  </main>
+</div>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span>·</span>
+      <a href="mailto:mckay@codeqc.net?subject=codeqc%20%E5%92%A8%E8%AF%A2">mckay@codeqc.net</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+<script src="/assets/site.js"></script>
+
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.side-toc a'));
+  if (!links.length) return;
+  var targets = links.map(function (a) {
+    return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function sync() {
+    ticking = false;
+    var line = 120, cur = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].getBoundingClientRect().top <= line) cur = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
+
+  // 手机上目录会占满一屏，默认收起，点标题展开
+  var side = document.querySelector('.docs-side');
+  var title = document.querySelector('.side-title');
+  if (side && title && window.matchMedia('(max-width: 900px)').matches) {
+    side.setAttribute('data-open', '0');
+    title.addEventListener('click', function () {
+      side.setAttribute('data-open', side.getAttribute('data-open') === '0' ? '1' : '0');
+    });
+  }
+})();
+</script>
+</body>
+</html>

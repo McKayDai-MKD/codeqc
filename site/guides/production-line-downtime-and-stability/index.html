@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工业视觉软件上线后最容易出事的六件事</title>
+<meta name="description" content="相机掉线、PLC 抖动、磁盘写满、断电重启、换产品忘改配方、内存泄漏。六个都跟算法无关，但都能让产线停。逐条说清现在做到什么程度、怎么验。">
+<link rel="canonical" href="https://codeqc.net/guides/production-line-downtime-and-stability/">
+<meta property="article:modified_time" content="2026-12-28">
+<meta property="og:type" content="article">
+<meta property="og:title" content="工业视觉软件上线后最容易出事的六件事">
+<meta property="og:description" content="相机掉线、PLC 抖动、磁盘写满、断电重启、换产品忘改配方、内存泄漏。六个都跟算法无关，但都能让产线停。逐条说清现在做到什么程度、怎么验。">
+<meta property="og:url" content="https://codeqc.net/guides/production-line-downtime-and-stability/">
+<meta property="og:site_name" content="codeqc">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://codeqc.net/assets/og-cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/guides/docs.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "Article",
+   "headline": "工业视觉软件上线后最容易出事的六件事",
+   "description": "相机掉线、PLC 抖动、磁盘写满、断电重启、换产品忘改配方、内存泄漏。六个都跟算法无关，但都能让产线停。逐条说清现在做到什么程度、怎么验。",
+   "url": "https://codeqc.net/guides/production-line-downtime-and-stability/",
+   "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://codeqc.net/guides/production-line-downtime-and-stability/"
+   },
+   "dateModified": "2026-12-28",
+   "inLanguage": "zh-CN",
+   "author": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   },
+   "publisher": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "首页",
+     "item": "https://codeqc.net/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "指南",
+     "item": "https://codeqc.net/guides/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "工业视觉软件上线后最容易出事的六件事",
+     "item": "https://codeqc.net/guides/production-line-downtime-and-stability/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">指南</span>
+    </div>
+    <nav class="nav" id="nav">
+      <a class="nav-flat" href="/guides/">全部指南</a>
+      <a class="nav-flat" href="/docs/">文档</a>
+      <a class="nav-flat" href="/">首页</a>
+    </nav>
+    <button class="burger" id="burger" aria-label="菜单" aria-expanded="false">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 6h14M3 10h14M3 14h14"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<div class="docs-wrap">
+  <aside class="docs-side">
+    <div class="side-title">本页目录</div>
+    <ul class="side-toc">
+      <li><a href="#为什么这些比算法重要" class="d2">为什么这些比算法重要</a></li>
+      <li><a href="#六件事逐条看" class="d2">六件事逐条看</a></li>
+      <li><a href="#逐条展开" class="d2">逐条展开</a></li>
+      <li><a href="#1-相机掉线容易写成失败一次就重连" class="d3">1. 相机掉线：容易写成"失败一次就重连"</a></li>
+      <li><a href="#2-plc-抖动模拟器的毛刺是干净的" class="d3">2. PLC 抖动：模拟器的毛刺是干净的</a></li>
+      <li><a href="#3-磁盘写满最容易被忽略" class="d3">3. 磁盘写满：最容易被忽略</a></li>
+      <li><a href="#4-断电重启有回滚机制不等于测过" class="d3">4. 断电重启：有回滚机制，不等于测过</a></li>
+      <li><a href="#5-换产品忘改配方系统该不该拦" class="d3">5. 换产品忘改配方：系统该不该拦？</a></li>
+      <li><a href="#6-内存泄漏60-秒说明不了任何事" class="d3">6. 内存泄漏：60 秒说明不了任何事</a></li>
+      <li><a href="#怎么验证可检查的验收清单" class="d2">怎么验证：可检查的验收清单</a></li>
+      <li><a href="#一条设计原则贯穿始终" class="d2">一条设计原则贯穿始终</a></li>
+      <li><a href="#诚实边界" class="d2">诚实边界</a></li>
+    </ul>
+  </aside>
+
+  <main id="main">
+    <article class="docs-body">
+      <div class="docs-kicker">指南 · codeqc</div>
+      <h1>让产线停下来的，从来不是算法不够聪明</h1>
+      <p class="guide-lede">产线停一分钟都是钱。客户不关心你模型多先进，只关心"会不会突然不好使"。这篇列出最容易出事的六件事，逐条说清楚做到什么程度、怎么才算真的稳。</p>
+      <p class="guide-meta">最后更新 2026-12-28</p>
+<h2 id="为什么这些比算法重要">为什么这些比算法重要</h2>
+<p>技术含量不在聪明，在<b>不出错</b>。</p>
+<p>一个 OCR 准确率 99% 的系统，如果相机掉线后不会自己重连， 或者断电一次配置就坏了，那它在产线上就是不可用的。 这六件事按"出事概率 × 修复成本"排，每一条都要有可验证的证据，不是"应该没问题"。</p>
+<h2 id="六件事逐条看">六件事逐条看</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>#</th>
+<th>场景</th>
+<th>怎么算真的稳</th>
+<th>现状</th>
+</tr></thead><tbody>
+<tr>
+<td>1</td>
+<td>相机掉线</td>
+<td>连续失败计数，重连成功才清零；手动拔网线 10 次都能自愈并留记录</td>
+<td>模拟器验证过</td>
+</tr>
+<tr>
+<td>2</td>
+<td>PLC 抖动</td>
+<td>去抖；真实 PLC 的信号毛刺比模拟器脏，要现场测</td>
+<td>模拟器验证过</td>
+</tr>
+<tr>
+<td>3</td>
+<td>磁盘写满</td>
+<td>数据库降级但不崩溃，界面上说得清</td>
+<td><b>未处理</b></td>
+</tr>
+<tr>
+<td>4</td>
+<td>断电重启</td>
+<td>断电 20 次，每次数据不丢、配置不坏</td>
+<td>有原子升级 + 三阶段回滚，未做真实断电</td>
+</tr>
+<tr>
+<td>5</td>
+<td>换产品忘改配方</td>
+<td>系统要不要拦？是人的错，但系统能不能兜住</td>
+<td><b>未处理</b></td>
+</tr>
+<tr>
+<td>6</td>
+<td>内存泄漏</td>
+<td>连续 24 小时增长 &lt; 50MB</td>
+<td>60 秒无增长（太短）</td>
+</tr>
+</tbody></table></div>
+<h2 id="逐条展开">逐条展开</h2>
+<h3 id="1-相机掉线容易写成失败一次就重连">1. 相机掉线：容易写成"失败一次就重连"</h3>
+<p>正确的做法是<b>连续失败计数</b>：一次失败就重连，网络抖一下反而更糟。 计数要一直累积，<b>重连成功才清零</b>。</p>
+<p>验收不是"看着能恢复"，是<b>手动拔网线 10 次，每次都能自愈并留下记录</b>。</p>
+<h3 id="2-plc-抖动模拟器的毛刺是干净的">2. PLC 抖动：模拟器的毛刺是干净的</h3>
+<p>去抖逻辑在模拟器里测试通过，但真实 PLC 的毛刺更脏—— 短脉冲、误触发、信号粘连都可能在现场出现。这条只能靠现场数据。</p>
+<h3 id="3-磁盘写满最容易被忽略">3. 磁盘写满：最容易被忽略</h3>
+<p>数据库写满之后会发生什么？<b>没有测过。</b> 合理的预期是降级：停止写明细但仍能判决、界面上明确告诉人"存储满了"。 但"没有测过"就是没有。</p>
+<h3 id="4-断电重启有回滚机制不等于测过">4. 断电重启：有回滚机制，不等于测过</h3>
+<p>已有的原子升级和三阶段回滚是好的底子。 验收标准是<b>断电 20 次，每次重启后数据不丢、配置不坏</b>。</p>
+<h3 id="5-换产品忘改配方系统该不该拦">5. 换产品忘改配方：系统该不该拦？</h3>
+<p>换批没切配方 → 用旧参数判新批 → 全判错。 这是人能犯的错。系统要不要拦、怎么拦（二次确认、在途保护）， <b>没做，也没想清楚该不该做</b>。</p>
+<h3 id="6-内存泄漏60-秒说明不了任何事">6. 内存泄漏：60 秒说明不了任何事</h3>
+<p>60 秒无增长几乎必然成立。要证明没泄漏，得<b>连续跑 24 小时</b>。</p>
+<h2 id="怎么验证可检查的验收清单">怎么验证：可检查的验收清单</h2>
+<ul>
+<li>[ ] 在真机上连续跑 24 小时不断</li>
+<li>[ ] 手动拔网线 10 次，每次都能自愈并留下记录</li>
+<li>[ ] 磁盘写满时系统降级但不崩溃，且界面上说得清</li>
+<li>[ ] 断电 20 次，每次重启后数据不丢、配置不坏</li>
+<li>[ ] 内存 24 小时增长 &lt; 50MB</li>
+</ul>
+<p>逐条勾完，才算"稳定跑得住"。</p>
+<h2 id="一条设计原则贯穿始终">一条设计原则贯穿始终</h2>
+<p><b>判断和发送必须分开。</b> 下游 IO 断开、网络挂了、磁盘满了—— 这些都不能让产线判断停下来，也不能把合格品判成不合格。 故障要暴露给人看，但不能让它变成错误的判决。</p>
+<h2 id="诚实边界">诚实边界</h2>
+<ul>
+<li>这六条里<b>只有第 1、2 条在模拟器上验证过</b>，其余四条还是待办。</li>
+<li>"连续跑 24 小时""断电 20 次"这种验收<b>没有在真实产线上做过</b>。</li>
+<li>这份清单是"要做的事"，不是"已完成"。</li>
+</ul>
+    <div class="related-block">
+      <div class="related-head">接着往下看</div>
+      <div class="related-grid">
+      <a class="rel-card" href="/guides/camera-drift-calibration/"><span class="rel-k">camera-drift-calibration</span><span class="rel-t">光源慢慢老化，检测指标还是全绿的</span></a>
+      <a class="rel-card" href="/guides/detection-result-to-plc-mes/"><span class="rel-k">detection-result-to-plc-mes</span><span class="rel-t">检测结果往哪去：PLC 收到的只是一个 bit</span></a>
+      <a class="rel-card" href="/guides/inkjet-ocv-line-speed/"><span class="rel-k">inkjet-ocv-line-speed</span><span class="rel-t">喷码检测能做到多少件每分钟？拆开算</span></a>
+      <a class="rel-card rel-all" href="/docs/"><span class="rel-k">docs</span><span class="rel-t">全部文档（十份）</span><span class="rel-d">讲"为什么这么设计"和"哪里还不行"</span></a>
+      </div>
+    </div>
+
+    </article>
+  </main>
+</div>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span>·</span>
+      <a href="mailto:mckay@codeqc.net?subject=codeqc%20%E5%92%A8%E8%AF%A2">mckay@codeqc.net</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+<script src="/assets/site.js"></script>
+
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.side-toc a'));
+  if (!links.length) return;
+  var targets = links.map(function (a) {
+    return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function sync() {
+    ticking = false;
+    var line = 120, cur = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].getBoundingClientRect().top <= line) cur = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
+
+  // 手机上目录会占满一屏，默认收起，点标题展开
+  var side = document.querySelector('.docs-side');
+  var title = document.querySelector('.side-title');
+  if (side && title && window.matchMedia('(max-width: 900px)').matches) {
+    side.setAttribute('data-open', '0');
+    title.addEventListener('click', function () {
+      side.setAttribute('data-open', side.getAttribute('data-open') === '0' ? '1' : '0');
+    });
+  }
+})();
+</script>
+</body>
+</html>

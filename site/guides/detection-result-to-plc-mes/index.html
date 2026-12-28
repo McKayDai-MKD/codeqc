@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>喷码检测结果怎么给 PLC 和 MES：两条链路别合并</title>
+<meta name="description" content="动作信号（OK/NG 一个 bit）走 PLC 驱动剔除，数据记录（文字、指标、图像）走 MES/QMS。合并成一条通道，结果两头不落好。各接口能接什么、接不了什么，照实说。">
+<link rel="canonical" href="https://codeqc.net/guides/detection-result-to-plc-mes/">
+<meta property="article:modified_time" content="2026-12-28">
+<meta property="og:type" content="article">
+<meta property="og:title" content="喷码检测结果怎么给 PLC 和 MES：两条链路别合并">
+<meta property="og:description" content="动作信号（OK/NG 一个 bit）走 PLC 驱动剔除，数据记录（文字、指标、图像）走 MES/QMS。合并成一条通道，结果两头不落好。各接口能接什么、接不了什么，照实说。">
+<meta property="og:url" content="https://codeqc.net/guides/detection-result-to-plc-mes/">
+<meta property="og:site_name" content="codeqc">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://codeqc.net/assets/og-cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/guides/docs.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "Article",
+   "headline": "喷码检测结果怎么给 PLC 和 MES：两条链路别合并",
+   "description": "动作信号（OK/NG 一个 bit）走 PLC 驱动剔除，数据记录（文字、指标、图像）走 MES/QMS。合并成一条通道，结果两头不落好。各接口能接什么、接不了什么，照实说。",
+   "url": "https://codeqc.net/guides/detection-result-to-plc-mes/",
+   "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://codeqc.net/guides/detection-result-to-plc-mes/"
+   },
+   "dateModified": "2026-12-28",
+   "inLanguage": "zh-CN",
+   "author": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   },
+   "publisher": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "首页",
+     "item": "https://codeqc.net/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "指南",
+     "item": "https://codeqc.net/guides/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "喷码检测结果怎么给 PLC 和 MES：两条链路别合并",
+     "item": "https://codeqc.net/guides/detection-result-to-plc-mes/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">指南</span>
+    </div>
+    <nav class="nav" id="nav">
+      <a class="nav-flat" href="/guides/">全部指南</a>
+      <a class="nav-flat" href="/docs/">文档</a>
+      <a class="nav-flat" href="/">首页</a>
+    </nav>
+    <button class="burger" id="burger" aria-label="菜单" aria-expanded="false">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 6h14M3 10h14M3 14h14"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<div class="docs-wrap">
+  <aside class="docs-side">
+    <div class="side-title">本页目录</div>
+    <ul class="side-toc">
+      <li><a href="#先回答问题" class="d2">先回答问题</a></li>
+      <li><a href="#plc必须有但它只是必要条件" class="d2">PLC：必须有，但它只是必要条件</a></li>
+      <li><a href="#mes最常被要求也最不该承诺支持" class="d2">MES：最常被要求，也最不该承诺"支持"</a></li>
+      <li><a href="#qms-spc比-mes-好办吃-csv-就行" class="d2">QMS / SPC：比 MES 好办，吃 CSV 就行</a></li>
+      <li><a href="#追溯平台不建议自己做" class="d2">追溯平台：不建议自己做</a></li>
+      <li><a href="#最容易被忽略但最常见人" class="d2">最容易被忽略、但最常见：人</a></li>
+      <li><a href="#一个必须说清的设计原则" class="d2">一个必须说清的设计原则</a></li>
+      <li><a href="#诚实边界" class="d2">诚实边界</a></li>
+    </ul>
+  </aside>
+
+  <main id="main">
+    <article class="docs-body">
+      <div class="docs-kicker">指南 · codeqc</div>
+      <h1>检测结果往哪去：PLC 收到的只是一个 bit</h1>
+      <p class="guide-lede">检测完判完，结果得有接收方。现场分两类结果，去向完全不同，还不能合并成一条通道。这篇把 PLC、MES、QMS、追溯平台、人工各要什么、我们接得怎么样，摊开说。</p>
+      <p class="guide-meta">最后更新 2026-12-28</p>
+<h2 id="先回答问题">先回答问题</h2>
+<p><b>必须有接收方。</b> 但现场的结果分两类，去向完全不同：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>类型</th>
+<th>内容</th>
+<th>去向</th>
+<th>实时性</th>
+</tr></thead><tbody>
+<tr>
+<td><b>动作信号</b></td>
+<td>OK / NG 一个 bit</td>
+<td><b>PLC</b> → 电磁阀/气缸 → 剔除</td>
+<td>毫秒级，必须</td>
+</tr>
+<tr>
+<td><b>数据记录</b></td>
+<td>识别文本、指标、等级、图像、时间戳</td>
+<td><b>MES / QMS / 追溯库</b></td>
+<td>秒到分钟级，可批量</td>
+</tr>
+</tbody></table></div>
+<p>★ 这两条链路<b>不能合并</b>。动作信号要快（慢了产品就流走了）， 数据记录要全（漏了就没法追溯）。用一个通道跑两件事，必然两头不落好。</p>
+<h2 id="plc必须有但它只是必要条件">PLC：必须有，但它只是必要条件</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>项目</th>
+<th>内容</th>
+</tr></thead><tbody>
+<tr>
+<td>干什么</td>
+<td>收 OK/NG，驱动剔料、报警灯、停线</td>
+</tr>
+<tr>
+<td>接口</td>
+<td>Modbus TCP / 裸 TCP / PROFINET / EtherNet-IP / 数字 IO</td>
+</tr>
+<tr>
+<td>支持</td>
+<td>✅ Modbus TCP（线圈/寄存器）、✅ 裸 TCP 文本、✅ 文件</td>
+</tr>
+<tr>
+<td>不支持</td>
+<td>❌ PROFINET、EtherNet-IP（西门子/罗克韦尔生态，要另做）</td>
+</tr>
+<tr>
+<td>关键设计</td>
+<td>脉冲宽度、极性反转、断网退避重连；<b>IO 断开返回失败但不让检测停</b></td>
+</tr>
+</tbody></table></div>
+<p>这条现在就有。但 PLC 只收一个 bit —— 它不知道是什么码、为什么 NG、指标多少。 <b>判了，剔了，然后什么都没留下 —— 这就是"检测了个寂寞"。</b></p>
+<h2 id="mes最常被要求也最不该承诺支持">MES：最常被要求，也最不该承诺"支持"</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>项目</th>
+<th>内容</th>
+</tr></thead><tbody>
+<tr>
+<td>干什么</td>
+<td>批次管理、工单绑定、良率统计、与 ERP 打通</td>
+</tr>
+<tr>
+<td>接口</td>
+<td>REST API / 数据库中间表 / MQ / OPC UA</td>
+</tr>
+<tr>
+<td>现实</td>
+<td><b>每家的 MES 都不一样</b>，不存在"一个接口通吃"</td>
+</tr>
+<tr>
+<td>支持</td>
+<td>⚠️ 只有裸 TCP 发 JSON 行，没有标准 MES 接口</td>
+</tr>
+</tbody></table></div>
+<p>通用做法是：<b>先提供一个格式清晰的数据出口，让客户的 IT 来接</b>。 不要承诺"支持你们 MES"—— 那是无底洞。</p>
+<h2 id="qms-spc比-mes-好办吃-csv-就行">QMS / SPC：比 MES 好办，吃 CSV 就行</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>项目</th>
+<th>内容</th>
+</tr></thead><tbody>
+<tr>
+<td>干什么</td>
+<td>SPC 控制图、CPK、质量追溯、审计报告</td>
+</tr>
+<tr>
+<td>接口</td>
+<td>一般是 CSV/数据库导出，或直连 SPC 软件（Minitab/Q-DAS）</td>
+</tr>
+<tr>
+<td>支持</td>
+<td>✅ CSV 导出</td>
+</tr>
+</tbody></table></div>
+<p><b>SPC 软件都吃 CSV。</b> 不用做接口，做好列名和格式就行。</p>
+<h2 id="追溯平台不建议自己做">追溯平台：不建议自己做</h2>
+<p>药品追溯码上传（中国）、UDI 数据库（医疗器械）—— 有合规资质要求， 通常是客户的 ERP/WMS 在做。我们只需把码内容给它，<b>做"提供数据"，不做"代替客户上传"</b>。</p>
+<h2 id="最容易被忽略但最常见人">最容易被忽略、但最常见：人</h2>
+<div class="table-wrap"><table><thead><tr>
+<th>场景</th>
+<th>谁看</th>
+<th>看什么</th>
+</tr></thead><tbody>
+<tr>
+<td>操作工</td>
+<td>现场屏幕</td>
+<td>大号 OK/NG，5 米外能看清</td>
+</tr>
+<tr>
+<td>班组长</td>
+<td>手机/电脑</td>
+<td>今天的良率、报警</td>
+</tr>
+<tr>
+<td>工程师</td>
+<td>电脑</td>
+<td>趋势、参数、日志</td>
+</tr>
+<tr>
+<td>质量部</td>
+<td>导出文件</td>
+<td>出货报告、追溯</td>
+</tr>
+</tbody></table></div>
+<p><b>"没有 MES 的小厂"是最大的一块市场。</b> 他们不需要 API， 需要的是<b>屏幕上能看、能导出 Excel、出问题有人喊</b>。</p>
+<h2 id="一个必须说清的设计原则">一个必须说清的设计原则</h2>
+<p><b>判断和发送必须分开。</b> 发送依赖网络、可能失败，不能放进判断逻辑里 —— 网络挂了不能影响产线判断。同理，下游系统的接口炸了， 产线该出 NG 照样出 NG，不能因为"MES 连不上"把合格品判成不合格。</p>
+<h2 id="诚实边界">诚实边界</h2>
+<ul>
+<li>MES 标准接口、药品追溯平台上传：<b>都没有做，也不打算做</b>。</li>
+<li>判定详情目前能看到，但只存在本机，<b>没有专门的对外数据接口文档</b> ——</li>
+</ul>
+<p>接 MES 时是"给一个出口让客户 IT 来接"，不是"我们帮你接好了"。</p>
+<ul>
+<li>结果能看、能导，但<b>"数据完整进过哪个下游系统"</b>这件事，</li>
+</ul>
+<p>目前没有任何客户真正跑通过 —— 这是缺客户，不是缺代码。</p>
+    <div class="related-block">
+      <div class="related-head">接着往下看</div>
+      <div class="related-grid">
+      <a class="rel-card" href="/guides/alarm-noise-and-equipment-vs-product/"><span class="rel-k">alarm-noise-and-equipment-vs-product</span><span class="rel-t">告警很多≠告警有用：工业视觉的告警层怎么设计</span></a>
+      <a class="rel-card" href="/guides/camera-drift-calibration/"><span class="rel-k">camera-drift-calibration</span><span class="rel-t">光源慢慢老化，检测指标还是全绿的</span></a>
+      <a class="rel-card rel-all" href="/docs/"><span class="rel-k">docs</span><span class="rel-t">全部文档（十份）</span><span class="rel-d">讲"为什么这么设计"和"哪里还不行"</span></a>
+      </div>
+    </div>
+
+    </article>
+  </main>
+</div>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span>·</span>
+      <a href="mailto:mckay@codeqc.net?subject=codeqc%20%E5%92%A8%E8%AF%A2">mckay@codeqc.net</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+<script src="/assets/site.js"></script>
+
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.side-toc a'));
+  if (!links.length) return;
+  var targets = links.map(function (a) {
+    return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function sync() {
+    ticking = false;
+    var line = 120, cur = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].getBoundingClientRect().top <= line) cur = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
+
+  // 手机上目录会占满一屏，默认收起，点标题展开
+  var side = document.querySelector('.docs-side');
+  var title = document.querySelector('.side-title');
+  if (side && title && window.matchMedia('(max-width: 900px)').matches) {
+    side.setAttribute('data-open', '0');
+    title.addEventListener('click', function () {
+      side.setAttribute('data-open', side.getAttribute('data-open') === '0' ? '1' : '0');
+    });
+  }
+})();
+</script>
+</body>
+</html>

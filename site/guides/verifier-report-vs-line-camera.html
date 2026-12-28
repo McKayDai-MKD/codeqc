@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>代码等级谁说了算：验码器报告和产线相机差在哪</title>
+<meta name="description" content="产线相机拍一张照片出不了 A–F 等级——差的是固定照明、标准孔径和定期校准这三样。验码器几万到十几万，值不值得买、报告怎么接、对账有什么用，一次说清。">
+<link rel="canonical" href="https://codeqc.net/guides/verifier-report-vs-line-camera/">
+<meta property="article:modified_time" content="2026-12-28">
+<meta property="og:type" content="article">
+<meta property="og:title" content="代码等级谁说了算：验码器报告和产线相机差在哪">
+<meta property="og:description" content="产线相机拍一张照片出不了 A–F 等级——差的是固定照明、标准孔径和定期校准这三样。验码器几万到十几万，值不值得买、报告怎么接、对账有什么用，一次说清。">
+<meta property="og:url" content="https://codeqc.net/guides/verifier-report-vs-line-camera/">
+<meta property="og:site_name" content="codeqc">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://codeqc.net/assets/og-cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="stylesheet" href="/guides/docs.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "Article",
+   "headline": "代码等级谁说了算：验码器报告和产线相机差在哪",
+   "description": "产线相机拍一张照片出不了 A–F 等级——差的是固定照明、标准孔径和定期校准这三样。验码器几万到十几万，值不值得买、报告怎么接、对账有什么用，一次说清。",
+   "url": "https://codeqc.net/guides/verifier-report-vs-line-camera/",
+   "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://codeqc.net/guides/verifier-report-vs-line-camera/"
+   },
+   "dateModified": "2026-12-28",
+   "inLanguage": "zh-CN",
+   "author": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   },
+   "publisher": {
+    "@type": "Organization",
+    "name": "MKD Studio",
+    "url": "https://codeqc.net/"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "首页",
+     "item": "https://codeqc.net/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "指南",
+     "item": "https://codeqc.net/guides/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "name": "代码等级谁说了算：验码器报告和产线相机差在哪",
+     "item": "https://codeqc.net/guides/verifier-report-vs-line-camera/"
+    }
+   ]
+  }
+ ]
+}
+</script>
+</head>
+<body>
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="brand">
+      <a href="/" class="brand-name">← codeqc</a>
+      <span class="brand-tag">指南</span>
+    </div>
+    <nav class="nav" id="nav">
+      <a class="nav-flat" href="/guides/">全部指南</a>
+      <a class="nav-flat" href="/docs/">文档</a>
+      <a class="nav-flat" href="/">首页</a>
+    </nav>
+    <button class="burger" id="burger" aria-label="菜单" aria-expanded="false">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 6h14M3 10h14M3 14h14"/>
+      </svg>
+    </button>
+  </div>
+</header>
+
+<div class="docs-wrap">
+  <aside class="docs-side">
+    <div class="side-title">本页目录</div>
+    <ul class="side-toc">
+      <li><a href="#一句话说清" class="d2">一句话说清</a></li>
+      <li><a href="#为什么产线相机物理上出不了等级" class="d2">为什么产线相机物理上出不了等级</a></li>
+      <li><a href="#验码器能干什么不能干什么" class="d2">验码器能干什么、不能干什么</a></li>
+      <li><a href="#报告怎么接进来" class="d2">报告怎么接进来</a></li>
+      <li><a href="#对账有什么用让我们的数变成能对外说的数" class="d2">对账有什么用：让"我们的数"变成"能对外说的数"</a></li>
+      <li><a href="#该不该买先别买" class="d2">该不该买：先别买</a></li>
+      <li><a href="#跟客户怎么说" class="d2">跟客户怎么说</a></li>
+      <li><a href="#诚实边界" class="d2">诚实边界</a></li>
+    </ul>
+  </aside>
+
+  <main id="main">
+    <article class="docs-body">
+      <div class="docs-kicker">指南 · codeqc</div>
+      <h1>客户要 A–F 等级报告，产线相机给不了</h1>
+      <p class="guide-lede">每次谈到验收，都会被问一句"你这系统能出等级吗"。这里把话说死：产线相机出不了等级，差的不是算法，是物理条件。要等级就得上验码器。那验码器怎么选、报告怎么接进来对账，这篇说清楚。</p>
+      <p class="guide-meta">最后更新 2026-12-28</p>
+<h2 id="一句话说清">一句话说清</h2>
+<p><b>扫码枪只读不评，产线相机只做相对量，A–F 等级只有验码器能出。</b></p>
+<p>这是三种不同的仪器，别把它们当一个东西用。</p>
+<div class="table-wrap"><table><thead><tr>
+<th></th>
+<th>读码器 / 相机</th>
+<th>验码器（Verifier）</th>
+</tr></thead><tbody>
+<tr>
+<td>干什么</td>
+<td>把码读出来 / 算相对指标</td>
+<td>按 ISO 标准<b>分级打分</b></td>
+</tr>
+<tr>
+<td>照明</td>
+<td>随便，能读到就行</td>
+<td>D65 或四向 45°，固定几何</td>
+</tr>
+<tr>
+<td>波长</td>
+<td>白光为主</td>
+<td>660nm 红光 / 890nm 红外</td>
+</tr>
+<tr>
+<td>孔径</td>
+<td>镜头光圈</td>
+<td>0.125 / 0.25mm 合成孔径</td>
+</tr>
+<tr>
+<td>校准</td>
+<td>不需要</td>
+<td>必须用校准板定期对</td>
+</tr>
+<tr>
+<td>输出</td>
+<td>一串字符 / 相对分</td>
+<td>A–F 等级 + 分项 + 报告</td>
+</tr>
+<tr>
+<td>价格</td>
+<td>几百到几万</td>
+<td>几万到十几万</td>
+</tr>
+<tr>
+<td>典型型号</td>
+<td>Cognex DataMan 290、Keyence SR</td>
+<td>Cognex DataMan 475V、REA VeriCube / VeriMax、Axicon</td>
+</tr>
+</tbody></table></div>
+<blockquote>型号来自厂商公开资料，不是实测选型结论。真要买，先拿自己的件让厂家演示。</blockquote>
+<h2 id="为什么产线相机物理上出不了等级">为什么产线相机物理上出不了等级</h2>
+<p>不是"算法不够好"，是标准要求的测量条件凑不齐：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>要求</th>
+<th>依据</th>
+<th>产线相机</th>
+</tr></thead><tbody>
+<tr>
+<td>照明：D65 6500K 或 45° 四向</td>
+<td>ISO 15415 第 7 章</td>
+<td>❌ 产线灯，方向不可控</td>
+</tr>
+<tr>
+<td>波长：660nm / 890nm</td>
+<td>ISO 15416</td>
+<td>❌ 白光</td>
+</tr>
+<tr>
+<td>孔径：0.125 / 0.25mm</td>
+<td>ISO 15416</td>
+<td>❌ 镜头光圈 ≠ 标准孔径</td>
+</tr>
+<tr>
+<td>分辨率：≥5 像素/模块、≥10 像素/笔画</td>
+<td>ISO 15415 / 30116</td>
+<td>⚠️ 看安装距离</td>
+</tr>
+<tr>
+<td><b>校准</b>：标准板定期对</td>
+<td>强制</td>
+<td>❌ 完全没有</td>
+</tr>
+<tr>
+<td>重复性：≤ ±5%</td>
+<td>强制</td>
+<td>❌ 未测</td>
+</tr>
+</tbody></table></div>
+<p><b>"校准"是死线。</b> 等级的可信度建立在"这台仪器刚用标准板校验过"。 没校准的相机拍的数，跟另一台没校准的相机不可比，更没法跟标准比。 所以"我们出等级"这句话，说出来就是假的，拿去验收会被挑出来。</p>
+<h2 id="验码器能干什么不能干什么">验码器能干什么、不能干什么</h2>
+<p>它价格高、<b>慢</b>（几秒一件），不可能在线全检。 所以它在产线上的位置不是"替换"，是"复核"：</p>
+<pre><code>产线全检（相机，秒级，每件）  →  报警"这批可能不行"
+        ↓ 挑出可疑批次
+抽检复核（验码器，离线，每批一次）  →  出 A–F 等级报告，给出货凭证
+        ↓
+两份数据对账  ←  这才是软件侧能做的增量价值</code></pre>
+<h2 id="报告怎么接进来">报告怎么接进来</h2>
+<p>三种接法，按难度排：</p>
+<div class="table-wrap"><table><thead><tr>
+<th>接口</th>
+<th>怎么接</th>
+<th>难度</th>
+<th>说明</th>
+</tr></thead><tbody>
+<tr>
+<td><b>文件导出</b>（USB 存 CSV/PDF）</td>
+<td>定时扫目录读文件</td>
+<td>低</td>
+<td><b>先做这个</b></td>
+</tr>
+<tr>
+<td>USB HID</td>
+<td>当键盘事件读</td>
+<td>低</td>
+<td>只能拿文本，拿不到分项</td>
+</tr>
+<tr>
+<td>RS-232 串口</td>
+<td>读串口字符串按厂商格式解析</td>
+<td>中</td>
+<td>老产线最常见</td>
+</tr>
+<tr>
+<td>以太网 TCP</td>
+<td>连 IP:port 收报文</td>
+<td>中</td>
+<td>灵活度最高</td>
+</tr>
+<tr>
+<td>DMCC 命令（Cognex 专有）</td>
+<td>按命令集查结果</td>
+<td>高</td>
+<td>私有协议，不通用</td>
+</tr>
+</tbody></table></div>
+<p><b>第一版只做文件导出。</b> 理由很实在：验码器本来就能导出 CSV/PDF； 客户抽检频率是"每批次一次"不是每件，读文件完全够； 零协议风险。等有人真的要实时对接，再上串口/TCP。</p>
+<p>很多药企<b>已经有验码器了</b>（合规要求，早就买了）。 不需要再卖他硬件，只要把他的报告接进来做对账 —— 这才是更可能的商业路径。</p>
+<h2 id="对账有什么用让我们的数变成能对外说的数">对账有什么用：让"我们的数"变成"能对外说的数"</h2>
+<p>验码器的等级是<b>绝对值</b>，站在物理基准上；产线相机算的是<b>相对量</b>， 站在这台设备自己的历史上。两者本来没法比。</p>
+<p>但如果对账能看出规律 —— 我们的相对趋势分连续掉，验码器那边确实降了一级 —— 就获得了一个<b>可声称的换算关系</b>。反过来对不上，说明指标设计有问题，得改。</p>
+<blockquote>前提是至少几十对样本才能建换算。现在一对都没有。 所以"换算表"这件事不是做不到，是没样本。</blockquote>
+<h2 id="该不该买先别买">该不该买：先别买</h2>
+<p>现在的瓶颈不是"出不了等级"，是"没有客户"。</p>
+<div class="table-wrap"><table><thead><tr>
+<th>顺序</th>
+<th>做什么</th>
+<th>前置条件</th>
+<th>成本</th>
+</tr></thead><tbody>
+<tr>
+<td>1</td>
+<td>现状 + 话术说准</td>
+<td>无</td>
+<td>0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>报告导入对账</td>
+<td>有一个带验码器的客户</td>
+<td>约 2 天开发</td>
+</tr>
+<tr>
+<td>3</td>
+<td>串口/TCP 实时对接</td>
+<td>客户明确要、且愿付费</td>
+<td>3–7 天 + 调试</td>
+</tr>
+<tr>
+<td>4</td>
+<td>自己买验码器</td>
+<td>有稳定收入且要建换算</td>
+<td>3–15 万</td>
+</tr>
+</tbody></table></div>
+<p>第 4 条要等的原因：买了之后<b>必须有人定期校准</b>， 否则那台仪器半年后出的数就不可信了，比没有更糟。这是持续的运维责任。</p>
+<h2 id="跟客户怎么说">跟客户怎么说</h2>
+<blockquote><b>客户说"我要 A–F 等级报告"</b> → "等级报告要验码器出。您有验码器吗？有的话把报告接进来做对账； 没有的话我可以推荐型号，但那是选型建议，不是我们出等级。"</blockquote>
+<blockquote><b>客户说"就要你们出等级"</b> → "出不了。出等级要固定光学几何 + 定期校准，产线相机不满足条件， 出了也是假的，拿去验收会被挑出来。"</blockquote>
+<h2 id="诚实边界">诚实边界</h2>
+<ul>
+<li>推荐的型号<b>一台都没买过、没实测</b>，只是厂商公开资料。</li>
+<li>报告导入、对账视图、换算表：<b>都还没实现</b>，缺样本也缺客户。</li>
+<li>能立刻做的只有一件事：<b>把上面两句话说到位</b>，别含糊说"可以对接验码器"。</li>
+</ul>
+    <div class="related-block">
+      <div class="related-head">接着往下看</div>
+      <div class="related-grid">
+      <a class="rel-card" href="/guides/inkjet-pass-fail-criteria/"><span class="rel-k">inkjet-pass-fail-criteria</span><span class="rel-t">喷码到底合不合格，按什么判？</span></a>
+      <a class="rel-card" href="/guides/dpm-metal-laser-vs-iso-15415/"><span class="rel-k">dpm-metal-laser-vs-iso-15415</span><span class="rel-t">金属件上的激光刻印，为什么不能套二维码那套标准</span></a>
+      <a class="rel-card" href="/guides/inkjet-ocv-open-source-vs-commercial/"><span class="rel-k">inkjet-ocv-open-source-vs-commercial</span><span class="rel-t">开源喷码检测，和商业视觉软件到底差多少</span></a>
+      <a class="rel-card rel-all" href="/docs/"><span class="rel-k">docs</span><span class="rel-t">全部文档（十份）</span><span class="rel-d">讲"为什么这么设计"和"哪里还不行"</span></a>
+      </div>
+    </div>
+
+    </article>
+  </main>
+</div>
+
+<footer class="ft">
+  <div class="wrap">
+    <div class="ft-bottom">
+      <span>© 2026 MKD Studio</span>
+      <span>·</span>
+      <a href="https://github.com/McKayDai-MKD/codeqc">GitHub</a>
+      <span>·</span>
+      <a href="mailto:mckay@codeqc.net?subject=codeqc%20%E5%92%A8%E8%AF%A2">mckay@codeqc.net</a>
+      <span class="sp"></span>
+      <span>Apache-2.0</span>
+    </div>
+  </div>
+</footer>
+
+<script src="/assets/site.js"></script>
+
+<script>
+(function () {
+  var links = [].slice.call(document.querySelectorAll('.side-toc a'));
+  if (!links.length) return;
+  var targets = links.map(function (a) {
+    return document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
+  });
+  var ticking = false;
+  function sync() {
+    ticking = false;
+    var line = 120, cur = 0;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i] && targets[i].getBoundingClientRect().top <= line) cur = i;
+    }
+    links.forEach(function (a, i) { a.classList.toggle('on', i === cur); });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) { ticking = true; requestAnimationFrame(sync); }
+  }, { passive: true });
+  sync();
+
+  // 手机上目录会占满一屏，默认收起，点标题展开
+  var side = document.querySelector('.docs-side');
+  var title = document.querySelector('.side-title');
+  if (side && title && window.matchMedia('(max-width: 900px)').matches) {
+    side.setAttribute('data-open', '0');
+    title.addEventListener('click', function () {
+      side.setAttribute('data-open', side.getAttribute('data-open') === '0' ? '1' : '0');
+    });
+  }
+})();
+</script>
+</body>
+</html>
